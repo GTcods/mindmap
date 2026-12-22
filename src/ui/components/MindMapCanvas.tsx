@@ -64,6 +64,7 @@ export function MindMapCanvas({
 }: MindMapCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [pan, setPan] = useState({ x: 180, y: 320 });
   const [zoom, setZoom] = useState(1);
   const [isPanning, setIsPanning] = useState(false);
@@ -130,7 +131,12 @@ export function MindMapCanvas({
     if (!contextMenu) {
       return;
     }
-    const close = () => setContextMenu(null);
+    const close = (e: PointerEvent) => {
+      if (contextMenuRef.current && contextMenuRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setContextMenu(null);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setContextMenu(null);
@@ -679,15 +685,17 @@ export function MindMapCanvas({
 
       {contextMenu && (
         <div
+          ref={contextMenuRef}
           className="canvas-context-menu"
           style={{ left: contextMenu.clientX, top: contextMenu.clientY }}
-          onPointerDown={(e) => e.stopPropagation()}
         >
           <button
+            type="button"
             className="context-menu-item"
             onClick={() => {
-              onCreateIdeaAt(contextMenu.worldX, contextMenu.worldY);
+              const { worldX, worldY } = contextMenu;
               setContextMenu(null);
+              onCreateIdeaAt(worldX, worldY);
             }}
           >
             <span
@@ -697,10 +705,12 @@ export function MindMapCanvas({
             <span>New Idea here</span>
           </button>
           <button
+            type="button"
             className="context-menu-item"
             onClick={() => {
-              onCreateNoteAt(contextMenu.worldX, contextMenu.worldY);
+              const { worldX, worldY } = contextMenu;
               setContextMenu(null);
+              onCreateNoteAt(worldX, worldY);
             }}
           >
             <span
