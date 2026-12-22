@@ -11,6 +11,12 @@ export interface LiveDragOffset {
   dy: number;
 }
 
+export interface LiveResizeState {
+  nodeId: NodeId;
+  width: number;
+  height: number;
+}
+
 /**
  * BRIDGE PATTERN (Abstraction)
  *
@@ -21,6 +27,7 @@ export interface LiveDragOffset {
 export abstract class MindMapLayout {
   readonly kind: LayoutKind;
   protected style: RenderStyle;
+  private activeResize: LiveResizeState | null = null;
 
   constructor(kind: LayoutKind, style: RenderStyle) {
     this.kind = kind;
@@ -31,56 +38,65 @@ export abstract class MindMapLayout {
     this.style = style;
   }
 
-  render(root: MindMapComponent, liveDrag?: LiveDragOffset | null): SceneGraph {
-    const nodes = this.computePositions(root);
-    this.applySubtreeOffsets(root, nodes, liveDrag ?? null);
+  render(
+    root: MindMapComponent,
+    liveDrag?: LiveDragOffset | null,
+    liveResize?: LiveResizeState | null,
+  ): SceneGraph {
+    this.activeResize = liveResize ?? null;
+    try {
+      const nodes = this.computePositions(root);
+      this.applySubtreeOffsets(root, nodes, liveDrag ?? null);
 
-    // Render free-floating sticky notes directly at their canvas coordinates without tree edges
-    for (const child of root.getChildren()) {
-      if (!child.metadata.floating) {
-        continue;
+      // Render free-floating sticky notes directly at their canvas coordinates without tree edges
+      for (const child of root.getChildren()) {
+        if (!child.metadata.floating) {
+          continue;
+        }
+        const { width, height } = this.measureNode(child, 1);
+        const dragDx = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dx : 0;
+        const dragDy = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dy : 0;
+        const x = (child.metadata.offsetX ?? 0) + dragDx;
+        const y = (child.metadata.offsetY ?? 0) + dragDy;
+        const positioned = this.makePositionedNode(child, 1, x, y, width, height);
+        positioned.parentId = null;
+        positioned.floating = true;
+        nodes.push(positioned);
       }
-      const { width, height } = this.measureNode(child, 1);
-      const dragDx = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dx : 0;
-      const dragDy = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dy : 0;
-      const x = (child.metadata.offsetX ?? 0) + dragDx;
-      const y = (child.metadata.offsetY ?? 0) + dragDy;
-      const positioned = this.makePositionedNode(child, 1, x, y, width, height);
-      positioned.parentId = null;
-      positioned.floating = true;
-      nodes.push(positioned);
+
+      const byId = new Map<string, PositionedNode>(nodes.map((n) => [n.id, n]));
+      const orientation = this.getOrientation();
+
+      const edges: RenderedEdge[] = [];
+      for (const child of nodes) {
+        if (!child.parentId || child.floating) {
+          continue;
+        }
+        const parent = byId.get(child.parentId);
+        if (!parent) {
+          continue;
+        }
+        const { from, to } = this.getAnchorPoints(parent, child);
+        edges.push({
+          id: `${parent.id}->${child.id}`,
+          fromId: parent.id,
+          toId: child.id,
+          path: this.style.buildEdgePath(from, to, orientation),
+          color: child.color,
+          strokeWidth: this.style.getEdgeWidth(child.depth),
+          dashed: child.kind === 'note',
+        });
+      }
+
+      return {
+        nodes,
+        edges,
+        bounds: this.computeBounds(nodes),
+        theme: this.style.getTheme(),
+      };
+    } finally {
+      this.activeResize = null;
     }
-
-    const byId = new Map<string, PositionedNode>(nodes.map((n) => [n.id, n]));
-    const orientation = this.getOrientation();
-
-    const edges: RenderedEdge[] = [];
-    for (const child of nodes) {
-      if (!child.parentId || child.floating) {
-        continue;
-      }
-      const parent = byId.get(child.parentId);
-      if (!parent) {
-        continue;
-      }
-      const { from, to } = this.getAnchorPoints(parent, child);
-      edges.push({
-        id: `${parent.id}->${child.id}`,
-        fromId: parent.id,
-        toId: child.id,
-        path: this.style.buildEdgePath(from, to, orientation),
-        color: child.color,
-        strokeWidth: this.style.getEdgeWidth(child.depth),
-        dashed: child.kind === 'note',
-      });
-    }
-
-    return {
-      nodes,
-      edges,
-      bounds: this.computeBounds(nodes),
-      theme: this.style.getTheme(),
-    };
   }
 
   private applySubtreeOffsets(
@@ -125,13 +141,27 @@ export abstract class MindMapLayout {
   ): { from: Point; to: Point };
 
   protected measureNode(node: MindMapComponent, depth: number): { width: number; height: number } {
-    if (node.kind === 'note') {
-      return { width: 138, height: 112 };
+    if (this.activeResize && this.activeResize.nodeId === node.id) {
+      return {
+        width: Math.round(this.activeResize.width),
+        height: Math.round(this.activeResize.height),
+      };
     }
+
+    if (node.kind === 'note') {
+      return {
+        width: node.metadata.width ?? 138,
+        height: node.metadata.height ?? 112,
+      };
+    }
+
     const extra = depth === 0 ? 58 : 48;
-    const width = Math.min(248, Math.max(118, Math.round(node.text.length * 7.8 + extra)));
-    const height = depth === 0 ? 48 : 40;
-    return { width, height };
+    const autoWidth = Math.min(248, Math.max(118, Math.round(node.text.length * 7.8 + extra)));
+    const autoHeight = depth === 0 ? 48 : 40;
+    return {
+      width: node.metadata.width ?? autoWidth,
+      height: node.metadata.height ?? autoHeight,
+    };
   }
 
   protected getVisibleChildren(node: MindMapComponent): readonly MindMapComponent[] {

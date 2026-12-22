@@ -4,7 +4,7 @@ import { MindMapController } from '../application/MindMapController';
 import type { TemplateId } from '../domain/templates';
 import type { LayoutKind, NodeId, StyleKind } from '../domain/types';
 import type { FormatId } from '../patterns/adapter/FormatAdapter';
-import type { LiveDragOffset } from '../patterns/bridge/LayoutEngine';
+import type { LiveDragOffset, LiveResizeState } from '../patterns/bridge/LayoutEngine';
 import { ImportExportModal } from './components/ImportExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { MindMapCanvas } from './components/MindMapCanvas';
@@ -38,6 +38,7 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const [editingId, setEditingId] = useState<NodeId | null>(null);
   const [liveDrag, setLiveDrag] = useState<LiveDragOffset | null>(null);
+  const [liveResize, setLiveResize] = useState<LiveResizeState | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [showImportExport, setShowImportExport] = useState(false);
   const [showPatterns, setShowPatterns] = useState(false);
@@ -150,11 +151,11 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controller, showImportExport, showPatterns]);
 
-  // Recompute view projection whenever domain revision or live drag changes
+  // Recompute view projection whenever domain revision, drag, or resize changes
   const scene = useMemo(() => {
     void revision;
-    return controller.getSceneGraph(liveDrag);
-  }, [controller, revision, liveDrag]);
+    return controller.getSceneGraph(liveDrag, liveResize);
+  }, [controller, revision, liveDrag, liveResize]);
 
   const selectedNode = controller.getSelectedNode();
   const stats = controller.getStats();
@@ -273,6 +274,8 @@ export function App() {
           }}
           onDragPreview={setLiveDrag}
           onRepositionNode={(nodeId, dx, dy) => controller.repositionNode(nodeId, dx, dy)}
+          onResizePreview={setLiveResize}
+          onResizeNode={(nodeId, width, height) => controller.resizeNode(nodeId, width, height)}
           onResetPositions={() => controller.resetPositions()}
           onMoveNode={(nodeId, newParentId) => controller.moveNode(nodeId, newParentId)}
           onToggleCollapse={(nodeId) => controller.toggleCollapse(nodeId)}

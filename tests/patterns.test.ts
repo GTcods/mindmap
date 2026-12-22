@@ -354,4 +354,35 @@ describe('Mind-Map Architecture & Design Patterns Suite', () => {
     expect(placedIdea.y).toBe(220);
     expect(sceneWithIdea.edges.some((e) => e.toId === ideaId)).toBe(true);
   });
+
+  it('Resizing: resizes both ideas and sticky notes with clamping, live preview, and undo/redo', () => {
+    const idGen = new SequentialIdGenerator();
+    const doc = createTemplateDocument('starter', idGen);
+    const controller = new MindMapController({ document: doc, idGenerator: idGen });
+
+    const idea = doc.root.getChildren()[0];
+    const noteId = controller.addFloatingNote(200, 100, 'Resizable note')!;
+
+    // Live resize preview overrides dimensions without mutating the tree
+    const preview = controller.getSceneGraph(null, { nodeId: idea.id, width: 260, height: 96 });
+    const previewIdea = preview.nodes.find((n) => n.id === idea.id)!;
+    expect(previewIdea.width).toBe(260);
+    expect(previewIdea.height).toBe(96);
+
+    // Commit idea resize and note resize (with bounds clamping)
+    expect(controller.resizeNode(idea.id, 260, 96)).toBe(true);
+    expect(controller.resizeNode(noteId, 999, 20)).toBe(true);
+
+    const resized = controller.getSceneGraph();
+    expect(resized.nodes.find((n) => n.id === idea.id)!.width).toBe(260);
+    expect(resized.nodes.find((n) => n.id === idea.id)!.height).toBe(96);
+    expect(resized.nodes.find((n) => n.id === noteId)!.width).toBe(380); // clamped max
+    expect(resized.nodes.find((n) => n.id === noteId)!.height).toBe(84); // clamped min
+
+    // Undo restores note back to default sticky note size
+    expect(controller.undo()).toBe(true);
+    const undone = controller.getSceneGraph();
+    expect(undone.nodes.find((n) => n.id === noteId)!.width).toBe(138);
+    expect(undone.nodes.find((n) => n.id === noteId)!.height).toBe(112);
+  });
 });

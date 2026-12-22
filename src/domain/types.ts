@@ -9,6 +9,8 @@ export interface NodeMetadata {
   collapsed?: boolean;
   offsetX?: number;
   offsetY?: number;
+  width?: number;
+  height?: number;
   floating?: boolean;
 }
 

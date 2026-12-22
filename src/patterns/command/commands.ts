@@ -263,6 +263,45 @@ export class RepositionNodeCommand implements MindMapCommand {
   }
 }
 
+export class ResizeNodeCommand implements MindMapCommand {
+  readonly description: string;
+  readonly timestamp = new Date().toISOString();
+  private readonly document: MindMapDocument;
+  private readonly nodeId: NodeId;
+  private readonly nextWidth: number;
+  private readonly nextHeight: number;
+  private readonly prevWidth?: number;
+  private readonly prevHeight?: number;
+
+  constructor(document: MindMapDocument, nodeId: NodeId, width: number, height: number) {
+    this.document = document;
+    this.nodeId = nodeId;
+    this.nextWidth = Math.round(width);
+    this.nextHeight = Math.round(height);
+    const node = document.findNode(nodeId);
+    this.prevWidth = node?.metadata.width;
+    this.prevHeight = node?.metadata.height;
+    this.description = `Resize "${node?.text ?? nodeId}"`;
+  }
+
+  execute(): void {
+    const node = this.document.findNode(this.nodeId);
+    if (!node) {
+      throw new Error(`Node "${this.nodeId}" not found.`);
+    }
+    node.metadata.width = this.nextWidth;
+    node.metadata.height = this.nextHeight;
+  }
+
+  undo(): void {
+    const node = this.document.findNode(this.nodeId);
+    if (node) {
+      node.metadata.width = this.prevWidth;
+      node.metadata.height = this.prevHeight;
+    }
+  }
+}
+
 export class ResetPositionsCommand implements MindMapCommand {
   readonly description = 'Auto-align node positions';
   readonly timestamp = new Date().toISOString();

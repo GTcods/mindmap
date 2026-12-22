@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { NodeId } from '../../domain/types';
-import type { LiveDragOffset } from '../../patterns/bridge/LayoutEngine';
+import type { NodeId, NodeKind } from '../../domain/types';
+import type { LiveDragOffset, LiveResizeState } from '../../patterns/bridge/LayoutEngine';
 import type { PositionedNode, SceneGraph } from '../../patterns/bridge/SceneGraph';
 
 interface MindMapCanvasProps {
@@ -18,6 +18,8 @@ interface MindMapCanvasProps {
   onCreateIdeaAt: (worldX: number, worldY: number) => void;
   onDragPreview: (offset: LiveDragOffset | null) => void;
   onRepositionNode: (nodeId: NodeId, dx: number, dy: number) => void;
+  onResizePreview: (state: LiveResizeState | null) => void;
+  onResizeNode: (nodeId: NodeId, width: number, height: number) => void;
   onResetPositions: () => void;
   onMoveNode: (nodeId: NodeId, newParentId: NodeId) => void;
   onToggleCollapse: (nodeId: NodeId) => void;
@@ -28,6 +30,18 @@ interface ContextMenuState {
   clientY: number;
   worldX: number;
   worldY: number;
+}
+
+interface ResizeState {
+  nodeId: NodeId;
+  kind: NodeKind;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  startWidth: number;
+  startHeight: number;
+  width: number;
+  height: number;
 }
 
 interface DragState {
@@ -58,6 +72,8 @@ export function MindMapCanvas({
   onCreateIdeaAt,
   onDragPreview,
   onRepositionNode,
+  onResizePreview,
+  onResizeNode,
   onResetPositions,
   onMoveNode,
   onToggleCollapse,
@@ -71,6 +87,7 @@ export function MindMapCanvas({
   const panOriginRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
 
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [resize, setResize] = useState<ResizeState | null>(null);
   const [hoverTargetId, setHoverTargetId] = useState<NodeId | null>(null);
   const [inlineDraft, setInlineDraft] = useState('');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -238,7 +255,51 @@ export function MindMapCanvas({
     });
   };
 
+  const handleResizePointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    node: PositionedNode,
+  ) => {
+    if (e.button !== 0) {
+      return;
+    }
+    e.stopPropagation();
+    setContextMenu(null);
+    onSelect(node.id);
+    if (svgRef.current) {
+      try {
+        svgRef.current.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported
+      }
+    }
+    setResize({
+      nodeId: node.id,
+      kind: node.kind,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startWidth: node.width,
+      startHeight: node.height,
+      width: node.width,
+      height: node.height,
+    });
+  };
+
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (resize) {
+      const dx = (e.clientX - resize.startClientX) / zoom;
+      const dy = (e.clientY - resize.startClientY) / zoom;
+      const minW = resize.kind === 'note' ? 104 : 100;
+      const maxW = resize.kind === 'note' ? 380 : 440;
+      const minH = resize.kind === 'note' ? 84 : 36;
+      const maxH = resize.kind === 'note' ? 340 : 240;
+      const nextWidth = Math.round(Math.min(maxW, Math.max(minW, resize.startWidth + dx)));
+      const nextHeight = Math.round(Math.min(maxH, Math.max(minH, resize.startHeight + dy)));
+      setResize((prev) => (prev ? { ...prev, width: nextWidth, height: nextHeight } : null));
+      onResizePreview({ nodeId: resize.nodeId, width: nextWidth, height: nextHeight });
+      return;
+    }
+
     if (isPanning) {
       const dx = e.clientX - panOriginRef.current.x;
       const dy = e.clientY - panOriginRef.current.y;
@@ -274,6 +335,13 @@ export function MindMapCanvas({
   const finishInteraction = (e?: React.PointerEvent<SVGSVGElement>) => {
     if (e && svgRef.current?.hasPointerCapture(e.pointerId)) {
       svgRef.current.releasePointerCapture(e.pointerId);
+    }
+    if (resize) {
+      onResizePreview(null);
+      if (resize.width !== resize.startWidth || resize.height !== resize.startHeight) {
+        onResizeNode(resize.nodeId, resize.width, resize.height);
+      }
+      setResize(null);
     }
     if (isPanning) {
       setIsPanning(false);
@@ -341,6 +409,7 @@ export function MindMapCanvas({
       <svg
         ref={svgRef}
         className={`canvas-svg ${isPanning || drag?.active ? 'panning' : ''}`}
+        style={resize ? { cursor: 'nwse-resize' } : undefined}
         onPointerDown={handleBackgroundPointerDown}
         onDoubleClick={handleBackgroundDoubleClick}
         onContextMenu={handleBackgroundContextMenu}
@@ -403,7 +472,13 @@ export function MindMapCanvas({
                 : isSelected
                   ? '#4f46e5'
                   : '#eab308';
-              const lines = wrapText(node.text, 16, 4);
+              const maxChars = Math.max(10, Math.floor((node.width - 22) / 7.1));
+              const maxLines = Math.max(2, Math.floor((node.height - 28) / 18));
+              const lines = wrapText(node.text, maxChars, maxLines);
+              const ruleOffsets: number[] = [];
+              for (let ry = 38; ry < node.height - 14; ry += 18) {
+                ruleOffsets.push(ry);
+              }
 
               return (
                 <g
@@ -452,7 +527,7 @@ export function MindMapCanvas({
                   />
 
                   {/* Subtle ruled paper lines */}
-                  {[38, 56, 74, 92].map((offset) => (
+                  {ruleOffsets.map((offset) => (
                     <line
                       key={offset}
                       x1={x + 10}
@@ -509,6 +584,27 @@ export function MindMapCanvas({
                       ))}
                     </text>
                   )}
+
+                  {isSelected && !isEditing && (
+                    <g
+                      transform={`translate(${x + node.width}, ${y + node.height})`}
+                      style={{ cursor: 'nwse-resize' }}
+                      onPointerDown={(e) => handleResizePointerDown(e, node)}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                    >
+                      <rect x={-10} y={-10} width={20} height={20} fill="transparent" />
+                      <rect
+                        x={-5}
+                        y={-5}
+                        width={10}
+                        height={10}
+                        rx={2.5}
+                        fill="#ffffff"
+                        stroke="#4f46e5"
+                        strokeWidth={2}
+                      />
+                    </g>
+                  )}
                 </g>
               );
             }
@@ -522,6 +618,10 @@ export function MindMapCanvas({
                 : node.color;
             const strokeWidth = isDropTarget ? 3 : isSelected ? 2.5 : 1.6;
             const hasChildren = scene.edges.some((e) => e.fromId === node.id) || node.hiddenChildCount > 0;
+            const ideaMaxChars = Math.max(10, Math.floor((node.width - (isRoot ? 26 : 36)) / 7.5));
+            const ideaMaxLines = Math.max(1, Math.floor((node.height - 12) / 18));
+            const ideaLines = wrapText(node.text, ideaMaxChars, ideaMaxLines);
+            const ideaTextStartY = node.y - ((ideaLines.length - 1) * 18) / 2 + 4.5;
 
             return (
               <g
@@ -594,13 +694,17 @@ export function MindMapCanvas({
                 ) : (
                   <text
                     x={isRoot ? node.x : x + 18}
-                    y={node.y + 4.5}
+                    y={ideaTextStartY}
                     textAnchor={isRoot ? 'middle' : 'start'}
                     fill={textColor}
                     fontSize={isRoot ? 14.5 : 13}
                     fontWeight={isRoot ? 700 : 600}
                   >
-                    {truncate(node.text, 26)}
+                    {ideaLines.map((line, i) => (
+                      <tspan key={i} x={isRoot ? node.x : x + 18} dy={i === 0 ? 0 : 18}>
+                        {line}
+                      </tspan>
+                    ))}
                   </text>
                 )}
 
@@ -629,6 +733,27 @@ export function MindMapCanvas({
                     >
                       {node.collapsed ? `+${node.hiddenChildCount}` : '−'}
                     </text>
+                  </g>
+                )}
+
+                {isSelected && !isEditing && (
+                  <g
+                    transform={`translate(${x + node.width}, ${y + node.height})`}
+                    style={{ cursor: 'nwse-resize' }}
+                    onPointerDown={(e) => handleResizePointerDown(e, node)}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                  >
+                    <rect x={-10} y={-10} width={20} height={20} fill="transparent" />
+                    <rect
+                      x={-5}
+                      y={-5}
+                      width={10}
+                      height={10}
+                      rx={2.5}
+                      fill="#ffffff"
+                      stroke="#4f46e5"
+                      strokeWidth={2}
+                    />
                   </g>
                 )}
               </g>
@@ -723,17 +848,10 @@ export function MindMapCanvas({
       )}
 
       <div className="canvas-hint">
-        Double-click space: sticky note · Right-click space: add idea/note · Drag to move · Drop onto idea to attach · ⌘/Ctrl+Z: undo
+        Double-click space: sticky note · Right-click space: add idea/note · Drag corner handle to resize · Drag to move · ⌘/Ctrl+Z: undo
       </div>
     </div>
   );
-}
-
-function truncate(text: string, maxChars: number): string {
-  if (text.length <= maxChars) {
-    return text;
-  }
-  return `${text.slice(0, maxChars - 1)}…`;
 }
 
 function wrapText(text: string, maxCharsPerLine: number, maxLines: number): string[] {

@@ -5,7 +5,12 @@ import { createTemplateDocument, type TemplateId } from '../domain/templates';
 import type { DocumentStats, LayoutKind, NodeId, NodeKind, StyleKind } from '../domain/types';
 import { validateOperation, type OperationRequest, type ValidationResult } from '../domain/validation';
 import { FormatAdapterRegistry, type FormatId, type MindMapFormatAdapter } from '../patterns/adapter/FormatAdapter';
-import { createLayoutEngine, type LiveDragOffset, type MindMapLayout } from '../patterns/bridge/LayoutEngine';
+import {
+  createLayoutEngine,
+  type LiveDragOffset,
+  type LiveResizeState,
+  type MindMapLayout,
+} from '../patterns/bridge/LayoutEngine';
 import { createRenderStyle } from '../patterns/bridge/RenderStyle';
 import type { SceneGraph } from '../patterns/bridge/SceneGraph';
 import { CommandHistory, type HistoryEntry } from '../patterns/command/CommandHistory';
@@ -17,6 +22,7 @@ import {
   MoveNodeCommand,
   RepositionNodeCommand,
   ResetPositionsCommand,
+  ResizeNodeCommand,
   ToggleCollapseCommand,
 } from '../patterns/command/commands';
 import type { MindMapComponent } from '../patterns/composite/MindMapComponent';
@@ -101,8 +107,11 @@ export class MindMapController {
     return this.history.canRedo();
   }
 
-  getSceneGraph(liveDrag?: LiveDragOffset | null): SceneGraph {
-    return this.layoutEngine.render(this.document.root, liveDrag);
+  getSceneGraph(
+    liveDrag?: LiveDragOffset | null,
+    liveResize?: LiveResizeState | null,
+  ): SceneGraph {
+    return this.layoutEngine.render(this.document.root, liveDrag, liveResize);
   }
 
   hasCustomPositions(): boolean {
@@ -355,6 +364,29 @@ export class MindMapController {
     const nextX = (node.metadata.offsetX ?? 0) + roundedDx;
     const nextY = (node.metadata.offsetY ?? 0) + roundedDy;
     const cmd = new RepositionNodeCommand(this.document, nodeId, nextX, nextY);
+    this.history.execute(cmd);
+    this.emitMutation(cmd.description);
+    return true;
+  }
+
+  resizeNode(nodeId: NodeId, width: number, height: number): boolean {
+    const node = this.document.findNode(nodeId);
+    if (!node) {
+      return false;
+    }
+    const minW = node.kind === 'note' ? 104 : 100;
+    const maxW = node.kind === 'note' ? 380 : 440;
+    const minH = node.kind === 'note' ? 84 : 36;
+    const maxH = node.kind === 'note' ? 340 : 240;
+
+    const clampedW = Math.round(Math.min(maxW, Math.max(minW, width)));
+    const clampedH = Math.round(Math.min(maxH, Math.max(minH, height)));
+
+    if (node.metadata.width === clampedW && node.metadata.height === clampedH) {
+      return false;
+    }
+
+    const cmd = new ResizeNodeCommand(this.document, nodeId, clampedW, clampedH);
     this.history.execute(cmd);
     this.emitMutation(cmd.description);
     return true;
