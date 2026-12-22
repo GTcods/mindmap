@@ -24,6 +24,7 @@ interface InspectorPanelProps {
   onAddIdea: () => void;
   onAddNote: () => void;
   onDuplicate: () => void;
+  onDetach: (nodeId: NodeId) => void;
   onToggleCollapse: (nodeId: NodeId) => void;
   onDelete: () => void;
 }
@@ -38,6 +39,7 @@ export function InspectorPanel({
   onAddIdea,
   onAddNote,
   onDuplicate,
+  onDetach,
   onToggleCollapse,
   onDelete,
 }: InspectorPanelProps) {
@@ -115,7 +117,7 @@ export function InspectorPanel({
               </div>
             </div>
 
-            {!selectedNode.isRoot() && siblingCount > 1 && (
+            {!selectedNode.isRoot() && !selectedNode.metadata.floating && siblingCount > 1 && (
               <div className="field-group">
                 <span className="field-label">Sibling Order</span>
                 <div className="action-grid">
@@ -139,7 +141,8 @@ export function InspectorPanel({
 
             <div className="field-group">
               <span className="field-label">
-                Depth {selectedNode.getDepth()} · Subtree {selectedNode.getSubtreeSize()} node
+                {selectedNode.metadata.floating ? 'Standalone' : `Depth ${selectedNode.getDepth()}`} ·
+                Subtree {selectedNode.getSubtreeSize()} node
                 {selectedNode.getSubtreeSize() === 1 ? '' : 's'}
               </span>
               <div className="action-grid">
@@ -163,6 +166,15 @@ export function InspectorPanel({
                     onClick={() => onToggleCollapse(selectedNode.id)}
                   >
                     {selectedNode.metadata.collapsed ? 'Expand' : 'Collapse'}
+                  </button>
+                )}
+                {!selectedNode.isRoot() && !selectedNode.metadata.floating && (
+                  <button
+                    className="btn"
+                    onClick={() => onDetach(selectedNode.id)}
+                    title="Disconnect this branch into its own standalone tree"
+                  >
+                    Detach
                   </button>
                 )}
                 {!selectedNode.isRoot() && (

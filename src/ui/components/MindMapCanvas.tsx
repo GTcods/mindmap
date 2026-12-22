@@ -454,7 +454,7 @@ export function MindMapCanvas({
           {/* Nodes */}
           {scene.nodes.map((node) => {
             const isSelected = node.id === selectedId;
-            const isRoot = node.depth === 0 && !node.floating;
+            const isRoot = node.depth === 0;
             const isNote = node.kind === 'note';
             const isDropTarget = drag?.active && hoverTargetId === node.id;
             const isBeingDragged = drag?.active && drag.nodeId === node.id;

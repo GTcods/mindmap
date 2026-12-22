@@ -302,6 +302,65 @@ export class ResizeNodeCommand implements MindMapCommand {
   }
 }
 
+export class DetachNodeCommand implements MindMapCommand {
+  readonly description: string;
+  readonly timestamp = new Date().toISOString();
+  private readonly document: MindMapDocument;
+  private readonly nodeId: NodeId;
+  private readonly anchorX: number;
+  private readonly anchorY: number;
+  private oldParentId: NodeId | null = null;
+  private oldIndex = -1;
+  private oldOffsetX?: number;
+  private oldOffsetY?: number;
+
+  constructor(document: MindMapDocument, nodeId: NodeId, anchorX: number, anchorY: number) {
+    this.document = document;
+    this.nodeId = nodeId;
+    this.anchorX = Math.round(anchorX);
+    this.anchorY = Math.round(anchorY);
+    const node = document.findNode(nodeId);
+    this.description = `Detach "${node?.text ?? nodeId}"`;
+  }
+
+  execute(): void {
+    const node = this.document.findNode(this.nodeId);
+    if (!node) {
+      throw new Error(`Node "${this.nodeId}" not found.`);
+    }
+    const parent = node.getParent();
+    if (!(parent instanceof IdeaNode)) {
+      throw new Error('Cannot detach root node.');
+    }
+    this.oldParentId = parent.id;
+    this.oldIndex = parent.getChildIndex(node.id);
+    this.oldOffsetX = node.metadata.offsetX;
+    this.oldOffsetY = node.metadata.offsetY;
+
+    parent.removeChild(node.id);
+    node.metadata.floating = true;
+    node.metadata.offsetX = this.anchorX;
+    node.metadata.offsetY = this.anchorY;
+    this.document.root.addChild(node);
+  }
+
+  undo(): void {
+    if (!this.oldParentId) {
+      return;
+    }
+    const node = this.document.findNode(this.nodeId);
+    const oldParent = this.document.findNode(this.oldParentId);
+    if (!node || !(oldParent instanceof IdeaNode)) {
+      return;
+    }
+    this.document.root.removeChild(node.id);
+    node.metadata.floating = undefined;
+    node.metadata.offsetX = this.oldOffsetX;
+    node.metadata.offsetY = this.oldOffsetY;
+    oldParent.addChild(node, this.oldIndex);
+  }
+}
+
 export class ResetPositionsCommand implements MindMapCommand {
   readonly description = 'Auto-align node positions';
   readonly timestamp = new Date().toISOString();
@@ -378,6 +437,11 @@ export class DuplicateSubtreeCommand implements MindMapCommand {
 
     if (!this.clonedNode) {
       this.clonedNode = cloneSubtree(source, this.idGenerator, ' (Copy)');
+      if (source.metadata.floating) {
+        this.clonedNode.metadata.floating = true;
+        this.clonedNode.metadata.offsetX = (source.metadata.offsetX ?? 0) + 40;
+        this.clonedNode.metadata.offsetY = (source.metadata.offsetY ?? 0) + 40;
+      }
     }
     this.parentId = parent.id;
     this.insertIndex = parent.getChildIndex(source.id) + 1;

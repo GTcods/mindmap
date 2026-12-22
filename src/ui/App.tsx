@@ -162,7 +162,21 @@ export function App() {
   const history = controller.getHistory();
   const hasCustomPositions = controller.hasCustomPositions();
 
-  const handleAddIdea = () => {
+  const handleAddStandaloneIdea = () => {
+    const createdId = controller.addStandaloneNode('idea', 'New Idea');
+    if (createdId) {
+      setEditingId(createdId);
+    }
+  };
+
+  const handleAddStandaloneNote = () => {
+    const createdId = controller.addStandaloneNode('note', 'Sticky note');
+    if (createdId) {
+      setEditingId(createdId);
+    }
+  };
+
+  const handleAddChildIdea = () => {
     const parentId = controller.getSelectedId() ?? controller.getDocument().root.id;
     const createdId = controller.addNode(parentId, 'idea', 'New Idea');
     if (createdId) {
@@ -170,7 +184,7 @@ export function App() {
     }
   };
 
-  const handleAddNote = () => {
+  const handleAddChildNote = () => {
     const parentId = controller.getSelectedId() ?? controller.getDocument().root.id;
     const createdId = controller.addNode(parentId, 'note', 'Note detail');
     if (createdId) {
@@ -225,8 +239,9 @@ export function App() {
         canRedo={controller.canRedo()}
         layout={controller.getLayoutKind()}
         style={controller.getStyleKind()}
-        onAddIdea={handleAddIdea}
-        onAddNote={handleAddNote}
+        onAddStandaloneIdea={handleAddStandaloneIdea}
+        onAddStandaloneNote={handleAddStandaloneNote}
+        onAddChildIdea={handleAddChildIdea}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
         onUndo={() => controller.undo()}
@@ -288,9 +303,10 @@ export function App() {
           onRename={(id, text) => controller.editNode(id, { text })}
           onColorChange={(id, color) => controller.editNode(id, { color })}
           onReorder={(nodeId, delta) => controller.reorderSibling(nodeId, delta)}
-          onAddIdea={handleAddIdea}
-          onAddNote={handleAddNote}
+          onAddIdea={handleAddChildIdea}
+          onAddNote={handleAddChildNote}
           onDuplicate={handleDuplicate}
+          onDetach={(id) => controller.detachNode(id)}
           onToggleCollapse={(id) => controller.toggleCollapse(id)}
           onDelete={handleDelete}
         />

@@ -9,8 +9,9 @@ interface ToolbarProps {
   canRedo: boolean;
   layout: LayoutKind;
   style: StyleKind;
-  onAddIdea: () => void;
-  onAddNote: () => void;
+  onAddStandaloneIdea: () => void;
+  onAddStandaloneNote: () => void;
+  onAddChildIdea: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onUndo: () => void;
@@ -30,8 +31,9 @@ export function Toolbar({
   canRedo,
   layout,
   style,
-  onAddIdea,
-  onAddNote,
+  onAddStandaloneIdea,
+  onAddStandaloneNote,
+  onAddChildIdea,
   onDuplicate,
   onDelete,
   onUndo,
@@ -54,19 +56,25 @@ export function Toolbar({
 
         <button
           className="btn btn-primary"
-          onClick={onAddIdea}
-          disabled={!hasSelection || !canAddChild}
-          title="Add child Idea node (Tab)"
+          onClick={onAddStandaloneIdea}
+          title="Create a new standalone Idea (starts its own tree)"
         >
           + Idea
         </button>
         <button
           className="btn"
-          onClick={onAddNote}
-          disabled={!hasSelection || !canAddChild}
-          title="Add terminal Note leaf"
+          onClick={onAddStandaloneNote}
+          title="Create a new standalone yellow sticky note"
         >
           + Note
+        </button>
+        <button
+          className="btn"
+          onClick={onAddChildIdea}
+          disabled={!hasSelection || !canAddChild}
+          title="Add a connected child Idea under the selected node (Tab)"
+        >
+          + Child
         </button>
         <button
           className="btn"

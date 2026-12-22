@@ -345,14 +345,33 @@ describe('Mind-Map Architecture & Design Patterns Suite', () => {
     expect(restoredNote.x).toBe(320);
     expect(restoredNote.y).toBe(-140);
 
-    // Right-click "New Idea here" places a connected idea at the clicked coordinates
-    const ideaId = controller.addIdeaAt(450, 220, 'Placed Idea');
+    // Creating a new idea at canvas coordinates starts its own independent tree (no edge to main root)
+    const ideaId = controller.addIdeaAt(450, 220, 'Independent Root');
     expect(ideaId).toBeTruthy();
+    const subChildId = controller.addNode(ideaId!, 'idea', 'Independent Child');
+    expect(subChildId).toBeTruthy();
+
     const sceneWithIdea = controller.getSceneGraph();
     const placedIdea = sceneWithIdea.nodes.find((n) => n.id === ideaId)!;
+    expect(placedIdea.floating).toBe(true);
     expect(placedIdea.x).toBe(450);
     expect(placedIdea.y).toBe(220);
-    expect(sceneWithIdea.edges.some((e) => e.toId === ideaId)).toBe(true);
+    expect(sceneWithIdea.edges.some((e) => e.toId === ideaId)).toBe(false);
+    expect(sceneWithIdea.edges.some((e) => e.fromId === ideaId && e.toId === subChildId)).toBe(true);
+
+    // Dragging the independent tree onto the main tree connects the whole tree (and undo detaches it)
+    expect(controller.moveNode(ideaId!, firstBranch.id)).toBe(true);
+    const sceneConnected = controller.getSceneGraph();
+    expect(sceneConnected.nodes.find((n) => n.id === ideaId)!.floating).toBe(false);
+    expect(sceneConnected.edges.some((e) => e.fromId === firstBranch.id && e.toId === ideaId)).toBe(true);
+    expect(sceneConnected.edges.some((e) => e.fromId === ideaId && e.toId === subChildId)).toBe(true);
+
+    // Detach turns a connected branch back into its own independent tree (undoable)
+    expect(controller.detachNode(ideaId!)).toBe(true);
+    const sceneDetached = controller.getSceneGraph();
+    expect(sceneDetached.nodes.find((n) => n.id === ideaId)!.floating).toBe(true);
+    expect(sceneDetached.edges.some((e) => e.toId === ideaId)).toBe(false);
+    expect(sceneDetached.edges.some((e) => e.fromId === ideaId && e.toId === subChildId)).toBe(true);
   });
 
   it('Resizing: resizes both ideas and sticky notes with clamping, live preview, and undo/redo', () => {

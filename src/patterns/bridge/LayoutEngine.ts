@@ -48,20 +48,27 @@ export abstract class MindMapLayout {
       const nodes = this.computePositions(root);
       this.applySubtreeOffsets(root, nodes, liveDrag ?? null);
 
-      // Render free-floating sticky notes directly at their canvas coordinates without tree edges
+      // Lay out each standalone floating tree or sticky note independently at its canvas coordinates
       for (const child of root.getChildren()) {
         if (!child.metadata.floating) {
           continue;
         }
-        const { width, height } = this.measureNode(child, 1);
-        const dragDx = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dx : 0;
-        const dragDy = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dy : 0;
-        const x = (child.metadata.offsetX ?? 0) + dragDx;
-        const y = (child.metadata.offsetY ?? 0) + dragDy;
-        const positioned = this.makePositionedNode(child, 1, x, y, width, height);
-        positioned.parentId = null;
-        positioned.floating = true;
-        nodes.push(positioned);
+        const subNodes = this.computePositions(child);
+        const subRoot = subNodes.find((n) => n.id === child.id);
+        if (subRoot) {
+          const anchorX = child.metadata.offsetX ?? 0;
+          const anchorY = child.metadata.offsetY ?? 0;
+          const shiftX = anchorX - subRoot.x;
+          const shiftY = anchorY - subRoot.y;
+          for (const subNode of subNodes) {
+            subNode.x = Math.round(subNode.x + shiftX);
+            subNode.y = Math.round(subNode.y + shiftY);
+          }
+          this.applySubtreeOffsets(child, subNodes, liveDrag ?? null, true);
+          subRoot.parentId = null;
+          subRoot.floating = true;
+        }
+        nodes.push(...subNodes);
       }
 
       const byId = new Map<string, PositionedNode>(nodes.map((n) => [n.id, n]));
@@ -103,12 +110,13 @@ export abstract class MindMapLayout {
     root: MindMapComponent,
     nodes: PositionedNode[],
     liveDrag: LiveDragOffset | null,
+    skipRootOwnOffset = false,
   ): void {
     const cumulative = new Map<NodeId, Point>();
 
-    const walk = (node: MindMapComponent, parentDx: number, parentDy: number): void => {
-      const ownDx = node.metadata.offsetX ?? 0;
-      const ownDy = node.metadata.offsetY ?? 0;
+    const walk = (node: MindMapComponent, parentDx: number, parentDy: number, isRoot: boolean): void => {
+      const ownDx = isRoot && skipRootOwnOffset ? 0 : (node.metadata.offsetX ?? 0);
+      const ownDy = isRoot && skipRootOwnOffset ? 0 : (node.metadata.offsetY ?? 0);
       const dragDx = liveDrag && liveDrag.nodeId === node.id ? liveDrag.dx : 0;
       const dragDy = liveDrag && liveDrag.nodeId === node.id ? liveDrag.dy : 0;
       const totalDx = parentDx + ownDx + dragDx;
@@ -116,11 +124,11 @@ export abstract class MindMapLayout {
       cumulative.set(node.id, { x: totalDx, y: totalDy });
 
       for (const child of this.getVisibleChildren(node)) {
-        walk(child, totalDx, totalDy);
+        walk(child, totalDx, totalDy, false);
       }
     };
 
-    walk(root, 0, 0);
+    walk(root, 0, 0, true);
 
     for (const positioned of nodes) {
       const delta = cumulative.get(positioned.id);

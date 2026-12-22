@@ -17,6 +17,7 @@ import { CommandHistory, type HistoryEntry } from '../patterns/command/CommandHi
 import {
   AddNodeCommand,
   DeleteNodeCommand,
+  DetachNodeCommand,
   DuplicateSubtreeCommand,
   EditNodeCommand,
   MoveNodeCommand,
@@ -208,14 +209,10 @@ export class MindMapController {
   }
 
   addIdeaAt(x: number, y: number, text = 'New Idea'): NodeId | null {
-    const selected = this.getSelectedNode();
-    const parent =
-      selected && selected.isComposite() ? selected : this.document.root;
-
     const validation = this.validate({
       action: 'add',
       document: this.document,
-      parentId: parent.id,
+      parentId: this.document.root.id,
       kind: 'idea',
       text,
     });
@@ -223,39 +220,59 @@ export class MindMapController {
       return null;
     }
 
+    const standaloneColors = ['#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#4f46e5'];
+    const floatingCount = this.document.root
+      .getChildren()
+      .filter((c) => c.metadata.floating && c.kind === 'idea').length;
+    const color = standaloneColors[floatingCount % standaloneColors.length];
+
     const node = createNode(
       'idea',
       {
         text,
-        depth: parent.getDepth() + 1,
-        metadata:
-          parent.getDepth() > 0 && parent.metadata.color
-            ? { color: parent.metadata.color }
-            : undefined,
+        depth: 0,
+        metadata: {
+          color,
+          floating: true,
+          offsetX: Math.round(x),
+          offsetY: Math.round(y),
+        },
       },
       this.idGenerator,
     );
 
-    const cmd = new AddNodeCommand(this.document, parent.id, node);
+    const cmd = new AddNodeCommand(this.document, this.document.root.id, node);
     this.history.execute(cmd);
-
-    // Position the newly created idea right where the user clicked
-    const autoScene = this.layoutEngine.render(this.document.root);
-    const positioned = autoScene.nodes.find((n) => n.id === node.id);
-    if (positioned) {
-      const dx = Math.round(x - positioned.x);
-      const dy = Math.round(y - positioned.y);
-      if (dx !== 0) {
-        node.metadata.offsetX = dx;
-      }
-      if (dy !== 0) {
-        node.metadata.offsetY = dy;
-      }
-    }
-
     this.selectedId = node.id;
     this.emitMutation(cmd.description);
     return node.id;
+  }
+
+  addStandaloneNode(kind: NodeKind, text?: string): NodeId | null {
+    const scene = this.layoutEngine.render(this.document.root);
+    const floatingCount = this.document.root
+      .getChildren()
+      .filter((c) => c.metadata.floating).length;
+    const x = Math.round(scene.bounds.minX + 120 + (floatingCount % 4) * 170);
+    const y = Math.round(scene.bounds.maxY + 95);
+    return kind === 'note'
+      ? this.addFloatingNote(x, y, text ?? 'Sticky note')
+      : this.addIdeaAt(x, y, text ?? 'New Idea');
+  }
+
+  detachNode(nodeId: NodeId): boolean {
+    const node = this.document.findNode(nodeId);
+    if (!node || node.isRoot() || node.metadata.floating) {
+      return false;
+    }
+    const scene = this.layoutEngine.render(this.document.root);
+    const pos = scene.nodes.find((n) => n.id === nodeId);
+    const anchorX = (pos?.x ?? 0) + 40;
+    const anchorY = (pos?.y ?? 0) + 40;
+    const cmd = new DetachNodeCommand(this.document, nodeId, anchorX, anchorY);
+    this.history.execute(cmd);
+    this.emitMutation(cmd.description);
+    return true;
   }
 
   addSibling(referenceNodeId: NodeId, kind: NodeKind, text: string): NodeId | null {
