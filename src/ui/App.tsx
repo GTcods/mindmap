@@ -259,6 +259,18 @@ export function App() {
             setEditingId(null);
           }}
           onCancelEdit={() => setEditingId(null)}
+          onCreateNoteAt={(worldX, worldY) => {
+            const createdId = controller.addFloatingNote(worldX, worldY, 'Sticky note');
+            if (createdId) {
+              setEditingId(createdId);
+            }
+          }}
+          onCreateIdeaAt={(worldX, worldY) => {
+            const createdId = controller.addIdeaAt(worldX, worldY, 'New Idea');
+            if (createdId) {
+              setEditingId(createdId);
+            }
+          }}
           onDragPreview={setLiveDrag}
           onRepositionNode={(nodeId, dx, dy) => controller.repositionNode(nodeId, dx, dy)}
           onResetPositions={() => controller.resetPositions()}

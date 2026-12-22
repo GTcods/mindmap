@@ -34,12 +34,29 @@ export abstract class MindMapLayout {
   render(root: MindMapComponent, liveDrag?: LiveDragOffset | null): SceneGraph {
     const nodes = this.computePositions(root);
     this.applySubtreeOffsets(root, nodes, liveDrag ?? null);
+
+    // Render free-floating sticky notes directly at their canvas coordinates without tree edges
+    for (const child of root.getChildren()) {
+      if (!child.metadata.floating) {
+        continue;
+      }
+      const { width, height } = this.measureNode(child, 1);
+      const dragDx = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dx : 0;
+      const dragDy = liveDrag && liveDrag.nodeId === child.id ? liveDrag.dy : 0;
+      const x = (child.metadata.offsetX ?? 0) + dragDx;
+      const y = (child.metadata.offsetY ?? 0) + dragDy;
+      const positioned = this.makePositionedNode(child, 1, x, y, width, height);
+      positioned.parentId = null;
+      positioned.floating = true;
+      nodes.push(positioned);
+    }
+
     const byId = new Map<string, PositionedNode>(nodes.map((n) => [n.id, n]));
     const orientation = this.getOrientation();
 
     const edges: RenderedEdge[] = [];
     for (const child of nodes) {
-      if (!child.parentId) {
+      if (!child.parentId || child.floating) {
         continue;
       }
       const parent = byId.get(child.parentId);
@@ -108,9 +125,12 @@ export abstract class MindMapLayout {
   ): { from: Point; to: Point };
 
   protected measureNode(node: MindMapComponent, depth: number): { width: number; height: number } {
-    const extra = node.kind === 'note' ? 54 : depth === 0 ? 58 : 48;
+    if (node.kind === 'note') {
+      return { width: 138, height: 112 };
+    }
+    const extra = depth === 0 ? 58 : 48;
     const width = Math.min(248, Math.max(118, Math.round(node.text.length * 7.8 + extra)));
-    const height = depth === 0 ? 48 : node.kind === 'note' ? 36 : 40;
+    const height = depth === 0 ? 48 : 40;
     return { width, height };
   }
 
@@ -118,7 +138,7 @@ export abstract class MindMapLayout {
     if (node.metadata.collapsed) {
       return [];
     }
-    return node.getChildren();
+    return node.getChildren().filter((child) => !child.metadata.floating);
   }
 
   protected makePositionedNode(
@@ -144,6 +164,7 @@ export abstract class MindMapLayout {
       collapsed: Boolean(node.metadata.collapsed),
       hiddenChildCount,
       isComposite: node.isComposite(),
+      floating: Boolean(node.metadata.floating),
     };
   }
 

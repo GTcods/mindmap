@@ -311,4 +311,47 @@ describe('Mind-Map Architecture & Design Patterns Suite', () => {
     expect(controller.undo()).toBe(true);
     expect(controller.hasCustomPositions()).toBe(true);
   });
+
+  it('Sticky notes & canvas placement: creates floating notes, attaches to ideas, and places ideas at coordinates', () => {
+    const idGen = new SequentialIdGenerator();
+    const doc = createTemplateDocument('starter', idGen);
+    const controller = new MindMapController({ document: doc, idGenerator: idGen });
+
+    // Double-click open space creates a floating paper sticky note with no connector edge
+    const noteId = controller.addFloatingNote(320, -140, 'Brainstorm idea');
+    expect(noteId).toBeTruthy();
+
+    const sceneWithFloating = controller.getSceneGraph();
+    const floatingNode = sceneWithFloating.nodes.find((n) => n.id === noteId)!;
+    expect(floatingNode.floating).toBe(true);
+    expect(floatingNode.x).toBe(320);
+    expect(floatingNode.y).toBe(-140);
+    expect(floatingNode.width).toBe(138);
+    expect(floatingNode.height).toBe(112);
+    expect(sceneWithFloating.edges.some((e) => e.toId === noteId)).toBe(false);
+
+    // Dragging floating sticky note onto an Idea attaches it with a connector edge (undoable)
+    const firstBranch = doc.root.getChildren()[0];
+    expect(controller.moveNode(noteId!, firstBranch.id)).toBe(true);
+    const sceneAttached = controller.getSceneGraph();
+    expect(sceneAttached.nodes.find((n) => n.id === noteId)!.floating).toBe(false);
+    expect(sceneAttached.edges.some((e) => e.fromId === firstBranch.id && e.toId === noteId)).toBe(true);
+
+    // Undo restores it back to floating at (320, -140)
+    expect(controller.undo()).toBe(true);
+    const sceneUndone = controller.getSceneGraph();
+    const restoredNote = sceneUndone.nodes.find((n) => n.id === noteId)!;
+    expect(restoredNote.floating).toBe(true);
+    expect(restoredNote.x).toBe(320);
+    expect(restoredNote.y).toBe(-140);
+
+    // Right-click "New Idea here" places a connected idea at the clicked coordinates
+    const ideaId = controller.addIdeaAt(450, 220, 'Placed Idea');
+    expect(ideaId).toBeTruthy();
+    const sceneWithIdea = controller.getSceneGraph();
+    const placedIdea = sceneWithIdea.nodes.find((n) => n.id === ideaId)!;
+    expect(placedIdea.x).toBe(450);
+    expect(placedIdea.y).toBe(220);
+    expect(sceneWithIdea.edges.some((e) => e.toId === ideaId)).toBe(true);
+  });
 });

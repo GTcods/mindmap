@@ -108,6 +108,9 @@ export class MindMapController {
   hasCustomPositions(): boolean {
     let custom = false;
     this.document.root.traverse((node) => {
+      if (node.metadata.floating) {
+        return;
+      }
       if (node.metadata.offsetX !== undefined || node.metadata.offsetY !== undefined) {
         custom = true;
       }
@@ -156,6 +159,91 @@ export class MindMapController {
 
     const cmd = new AddNodeCommand(this.document, parentId, node, index);
     this.history.execute(cmd);
+    this.selectedId = node.id;
+    this.emitMutation(cmd.description);
+    return node.id;
+  }
+
+  addFloatingNote(x: number, y: number, text = 'Sticky note'): NodeId | null {
+    const validation = this.validate({
+      action: 'add',
+      document: this.document,
+      parentId: this.document.root.id,
+      kind: 'note',
+      text,
+    });
+    if (!validation.valid) {
+      return null;
+    }
+
+    const note = createNode(
+      'note',
+      {
+        text,
+        depth: 1,
+        metadata: {
+          color: '#eab308',
+          floating: true,
+          offsetX: Math.round(x),
+          offsetY: Math.round(y),
+        },
+      },
+      this.idGenerator,
+    );
+
+    const cmd = new AddNodeCommand(this.document, this.document.root.id, note);
+    this.history.execute(cmd);
+    this.selectedId = note.id;
+    this.emitMutation(cmd.description);
+    return note.id;
+  }
+
+  addIdeaAt(x: number, y: number, text = 'New Idea'): NodeId | null {
+    const selected = this.getSelectedNode();
+    const parent =
+      selected && selected.isComposite() ? selected : this.document.root;
+
+    const validation = this.validate({
+      action: 'add',
+      document: this.document,
+      parentId: parent.id,
+      kind: 'idea',
+      text,
+    });
+    if (!validation.valid) {
+      return null;
+    }
+
+    const node = createNode(
+      'idea',
+      {
+        text,
+        depth: parent.getDepth() + 1,
+        metadata:
+          parent.getDepth() > 0 && parent.metadata.color
+            ? { color: parent.metadata.color }
+            : undefined,
+      },
+      this.idGenerator,
+    );
+
+    const cmd = new AddNodeCommand(this.document, parent.id, node);
+    this.history.execute(cmd);
+
+    // Position the newly created idea right where the user clicked
+    const autoScene = this.layoutEngine.render(this.document.root);
+    const positioned = autoScene.nodes.find((n) => n.id === node.id);
+    if (positioned) {
+      const dx = Math.round(x - positioned.x);
+      const dy = Math.round(y - positioned.y);
+      if (dx !== 0) {
+        node.metadata.offsetX = dx;
+      }
+      if (dy !== 0) {
+        node.metadata.offsetY = dy;
+      }
+    }
+
     this.selectedId = node.id;
     this.emitMutation(cmd.description);
     return node.id;
@@ -241,7 +329,8 @@ export class MindMapController {
     if (
       currentParent instanceof IdeaNode &&
       currentParent.id === newParentId &&
-      targetIndex === undefined
+      targetIndex === undefined &&
+      !node?.metadata.floating
     ) {
       return false;
     }
@@ -354,6 +443,9 @@ export class MindMapController {
     this.layoutKind = layout;
     this.layoutEngine = createLayoutEngine(this.layoutKind, this.styleKind);
     this.document.root.traverse((node) => {
+      if (node.metadata.floating) {
+        return;
+      }
       node.metadata.offsetX = undefined;
       node.metadata.offsetY = undefined;
     });

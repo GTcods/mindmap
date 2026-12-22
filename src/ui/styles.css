@@ -230,6 +230,64 @@ body,
   box-shadow: 0 6px 18px rgba(79, 70, 229, 0.22);
 }
 
+.inline-note-textarea {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #ca8a04;
+  border-radius: 4px;
+  padding: 12px 10px 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: #422006;
+  background: #fef08a;
+  outline: none;
+  resize: none;
+  box-shadow: 0 8px 20px rgba(161, 98, 7, 0.22);
+}
+
+.canvas-context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 184px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ui-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.context-menu-item:hover {
+  background: var(--ui-surface);
+}
+
+.context-menu-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
 /* Inspector Sidebar */
 .inspector {
   width: 296px;

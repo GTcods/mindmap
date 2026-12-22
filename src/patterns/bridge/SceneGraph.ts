@@ -19,6 +19,7 @@ export interface PositionedNode {
   collapsed: boolean;
   hiddenChildCount: number;
   isComposite: boolean;
+  floating: boolean;
 }
 
 export interface RenderedEdge {

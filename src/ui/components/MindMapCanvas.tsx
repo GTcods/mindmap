@@ -14,6 +14,8 @@ interface MindMapCanvasProps {
   onStartEdit: (nodeId: NodeId) => void;
   onCommitEdit: (nodeId: NodeId, text: string) => void;
   onCancelEdit: () => void;
+  onCreateNoteAt: (worldX: number, worldY: number) => void;
+  onCreateIdeaAt: (worldX: number, worldY: number) => void;
   onDragPreview: (offset: LiveDragOffset | null) => void;
   onRepositionNode: (nodeId: NodeId, dx: number, dy: number) => void;
   onResetPositions: () => void;
@@ -21,10 +23,18 @@ interface MindMapCanvasProps {
   onToggleCollapse: (nodeId: NodeId) => void;
 }
 
+interface ContextMenuState {
+  clientX: number;
+  clientY: number;
+  worldX: number;
+  worldY: number;
+}
+
 interface DragState {
   nodeId: NodeId;
   parentId: NodeId | null;
   isRoot: boolean;
+  isFloating: boolean;
   pointerId: number;
   startClientX: number;
   startClientY: number;
@@ -44,6 +54,8 @@ export function MindMapCanvas({
   onStartEdit,
   onCommitEdit,
   onCancelEdit,
+  onCreateNoteAt,
+  onCreateIdeaAt,
   onDragPreview,
   onRepositionNode,
   onResetPositions,
@@ -60,6 +72,7 @@ export function MindMapCanvas({
   const [drag, setDrag] = useState<DragState | null>(null);
   const [hoverTargetId, setHoverTargetId] = useState<NodeId | null>(null);
   const [inlineDraft, setInlineDraft] = useState('');
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const fitToView = useCallback(() => {
     const el = wrapperRef.current;
@@ -113,13 +126,37 @@ export function MindMapCanvas({
     [pan.x, pan.y, zoom],
   );
 
+  useEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+      }
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
+
   const findDropTarget = useCallback(
-    (wx: number, wy: number, draggedId: NodeId, currentParentId: NodeId | null): PositionedNode | null => {
+    (
+      wx: number,
+      wy: number,
+      draggedId: NodeId,
+      currentParentId: NodeId | null,
+      isFloating: boolean,
+    ): PositionedNode | null => {
       for (let i = scene.nodes.length - 1; i >= 0; i -= 1) {
         const node = scene.nodes[i];
         if (
           node.id === draggedId ||
-          node.id === currentParentId ||
+          (!isFloating && node.id === currentParentId) ||
           isDescendant(draggedId, node.id)
         ) {
           continue;
@@ -136,6 +173,7 @@ export function MindMapCanvas({
   );
 
   const handleBackgroundPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    setContextMenu(null);
     if (e.button !== 0) {
       return;
     }
@@ -148,20 +186,43 @@ export function MindMapCanvas({
     }
     setIsPanning(true);
     panOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
-    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleBackgroundDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if ((e.target as HTMLElement).closest('[data-node-id]')) {
+      return;
+    }
+    setContextMenu(null);
+    const world = clientToWorld(e.clientX, e.clientY);
+    onCreateNoteAt(world.x, world.y);
+  };
+
+  const handleBackgroundContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    if ((e.target as HTMLElement).closest('[data-node-id]')) {
+      return;
+    }
+    e.preventDefault();
+    const world = clientToWorld(e.clientX, e.clientY);
+    setContextMenu({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      worldX: world.x,
+      worldY: world.y,
+    });
   };
 
   const handleNodePointerDown = (e: React.PointerEvent<SVGGElement>, node: PositionedNode) => {
+    setContextMenu(null);
     if (e.button !== 0 || editingId === node.id) {
       return;
     }
     e.stopPropagation();
     onSelect(node.id);
-    svgRef.current?.setPointerCapture(e.pointerId);
     setDrag({
       nodeId: node.id,
       parentId: node.parentId,
-      isRoot: node.depth === 0,
+      isRoot: node.depth === 0 && !node.floating,
+      isFloating: node.floating,
       pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -181,7 +242,15 @@ export function MindMapCanvas({
 
     if (drag) {
       const dist = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
-      const active = drag.active || dist > 5;
+      const justActivated = !drag.active && dist > 5;
+      const active = drag.active || justActivated;
+      if (justActivated && svgRef.current && !svgRef.current.hasPointerCapture(drag.pointerId)) {
+        try {
+          svgRef.current.setPointerCapture(drag.pointerId);
+        } catch {
+          // Ignore if pointer already released
+        }
+      }
       const dx = (e.clientX - drag.startClientX) / zoom;
       const dy = (e.clientY - drag.startClientY) / zoom;
       setDrag((prev) => (prev ? { ...prev, dx, dy, active } : null));
@@ -189,7 +258,7 @@ export function MindMapCanvas({
         onDragPreview({ nodeId: drag.nodeId, dx, dy });
         if (!drag.isRoot) {
           const world = clientToWorld(e.clientX, e.clientY);
-          const hit = findDropTarget(world.x, world.y, drag.nodeId, drag.parentId);
+          const hit = findDropTarget(world.x, world.y, drag.nodeId, drag.parentId, drag.isFloating);
           setHoverTargetId(hit?.id ?? null);
         }
       }
@@ -267,6 +336,8 @@ export function MindMapCanvas({
         ref={svgRef}
         className={`canvas-svg ${isPanning || drag?.active ? 'panning' : ''}`}
         onPointerDown={handleBackgroundPointerDown}
+        onDoubleClick={handleBackgroundDoubleClick}
+        onContextMenu={handleBackgroundContextMenu}
         onPointerMove={handlePointerMove}
         onPointerUp={finishInteraction}
         onPointerCancel={finishInteraction}
@@ -283,6 +354,9 @@ export function MindMapCanvas({
           >
             <circle cx={1.5} cy={1.5} r={1.2} fill={theme.gridColor} />
           </pattern>
+          <filter id="sticky-note-shadow" x="-15%" y="-15%" width="135%" height="140%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#713f12" floodOpacity="0.18" />
+          </filter>
         </defs>
 
         <rect width="100%" height="100%" fill="url(#mindmap-dot-grid)" />
@@ -305,25 +379,142 @@ export function MindMapCanvas({
           {/* Nodes */}
           {scene.nodes.map((node) => {
             const isSelected = node.id === selectedId;
-            const isRoot = node.depth === 0;
+            const isRoot = node.depth === 0 && !node.floating;
             const isNote = node.kind === 'note';
             const isDropTarget = drag?.active && hoverTargetId === node.id;
             const isBeingDragged = drag?.active && drag.nodeId === node.id;
             const isEditing = editingId === node.id;
 
-            const fill = isRoot ? node.color : isNote ? theme.noteBg : theme.nodeBg;
-            const textColor = isRoot ? theme.rootText : isNote ? theme.noteText : theme.nodeText;
+            const x = node.x - node.width / 2;
+            const y = node.y - node.height / 2;
+
+            if (isNote) {
+              const fold = 16;
+              const paperPath = `M ${x} ${y} H ${x + node.width} V ${y + node.height - fold} L ${x + node.width - fold} ${y + node.height} H ${x} Z`;
+              const foldPath = `M ${x + node.width - fold} ${y + node.height} V ${y + node.height - fold} H ${x + node.width} Z`;
+              const noteStroke = isDropTarget
+                ? '#ef4444'
+                : isSelected
+                  ? '#4f46e5'
+                  : '#eab308';
+              const lines = wrapText(node.text, 16, 4);
+
+              return (
+                <g
+                  key={node.id}
+                  data-node-id={node.id}
+                  style={{
+                    cursor: isBeingDragged ? 'grabbing' : 'grab',
+                    opacity: isBeingDragged && hoverTarget ? 0.72 : 1,
+                  }}
+                  onPointerDown={(e) => handleNodePointerDown(e, node)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onStartEdit(node.id);
+                  }}
+                >
+                  {isSelected && (
+                    <rect
+                      x={x - 4}
+                      y={y - 4}
+                      width={node.width + 8}
+                      height={node.height + 8}
+                      rx={6}
+                      fill="none"
+                      stroke="#4f46e5"
+                      strokeOpacity={0.32}
+                      strokeWidth={4}
+                    />
+                  )}
+
+                  <path
+                    d={paperPath}
+                    fill="#fef08a"
+                    stroke={noteStroke}
+                    strokeWidth={isDropTarget ? 3 : isSelected ? 2.4 : 1.4}
+                    filter="url(#sticky-note-shadow)"
+                  />
+
+                  {/* Top sticky adhesive strip */}
+                  <rect
+                    x={x + 1}
+                    y={y + 1}
+                    width={node.width - 2}
+                    height={14}
+                    fill="#facc15"
+                    fillOpacity={0.42}
+                  />
+
+                  {/* Subtle ruled paper lines */}
+                  {[38, 56, 74, 92].map((offset) => (
+                    <line
+                      key={offset}
+                      x1={x + 10}
+                      y1={y + offset}
+                      x2={x + node.width - 10}
+                      y2={y + offset}
+                      stroke="#ca8a04"
+                      strokeOpacity={0.14}
+                      strokeWidth={1}
+                    />
+                  ))}
+
+                  {/* Folded bottom-right paper corner */}
+                  <path
+                    d={foldPath}
+                    fill="#eab308"
+                    fillOpacity={0.68}
+                    stroke={noteStroke}
+                    strokeWidth={1}
+                    strokeLinejoin="round"
+                  />
+
+                  {isEditing ? (
+                    <foreignObject x={x} y={y} width={node.width} height={node.height}>
+                      <textarea
+                        className="inline-note-textarea"
+                        autoFocus
+                        value={inlineDraft}
+                        onChange={(e) => setInlineDraft(e.target.value)}
+                        onBlur={() => onCommitEdit(node.id, inlineDraft)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            onCommitEdit(node.id, inlineDraft);
+                          } else if (e.key === 'Escape') {
+                            onCancelEdit();
+                          }
+                        }}
+                      />
+                    </foreignObject>
+                  ) : (
+                    <text
+                      x={x + 11}
+                      y={y + 33}
+                      fill="#422006"
+                      fontSize={12}
+                      fontWeight={500}
+                    >
+                      {lines.map((line, i) => (
+                        <tspan key={i} x={x + 11} dy={i === 0 ? 0 : 18}>
+                          {line}
+                        </tspan>
+                      ))}
+                    </text>
+                  )}
+                </g>
+              );
+            }
+
+            const fill = isRoot ? node.color : theme.nodeBg;
+            const textColor = isRoot ? theme.rootText : theme.nodeText;
             const strokeColor = isDropTarget
-              ? node.isComposite
-                ? '#10b981'
-                : '#ef4444'
+              ? '#10b981'
               : isSelected
                 ? '#4f46e5'
                 : node.color;
             const strokeWidth = isDropTarget ? 3 : isSelected ? 2.5 : 1.6;
-
-            const x = node.x - node.width / 2;
-            const y = node.y - node.height / 2;
             const hasChildren = scene.edges.some((e) => e.fromId === node.id) || node.hiddenChildCount > 0;
 
             return (
@@ -359,14 +550,13 @@ export function MindMapCanvas({
                   y={y}
                   width={node.width}
                   height={node.height}
-                  rx={isNote ? Math.min(8, theme.borderRadius) : theme.borderRadius}
+                  rx={theme.borderRadius}
                   fill={fill}
                   stroke={strokeColor}
                   strokeWidth={strokeWidth}
-                  strokeDasharray={isNote ? '5 3' : undefined}
                 />
 
-                {!isRoot && !isNote && (
+                {!isRoot && (
                   <rect
                     x={x + 6}
                     y={y + 8}
@@ -397,15 +587,14 @@ export function MindMapCanvas({
                   </foreignObject>
                 ) : (
                   <text
-                    x={isRoot ? node.x : x + (isNote ? 14 : 18)}
+                    x={isRoot ? node.x : x + 18}
                     y={node.y + 4.5}
                     textAnchor={isRoot ? 'middle' : 'start'}
                     fill={textColor}
-                    fontSize={isRoot ? 14.5 : isNote ? 12 : 13}
-                    fontWeight={isRoot ? 700 : isNote ? 500 : 600}
-                    fontStyle={isNote ? 'italic' : 'normal'}
+                    fontSize={isRoot ? 14.5 : 13}
+                    fontWeight={isRoot ? 700 : 600}
                   >
-                    {isNote ? `✎ ${truncate(node.text, 24)}` : truncate(node.text, 26)}
+                    {truncate(node.text, 26)}
                   </text>
                 )}
 
@@ -488,8 +677,43 @@ export function MindMapCanvas({
         )}
       </div>
 
+      {contextMenu && (
+        <div
+          className="canvas-context-menu"
+          style={{ left: contextMenu.clientX, top: contextMenu.clientY }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              onCreateIdeaAt(contextMenu.worldX, contextMenu.worldY);
+              setContextMenu(null);
+            }}
+          >
+            <span
+              className="context-menu-swatch"
+              style={{ background: '#4f46e5', borderRadius: 5 }}
+            />
+            <span>New Idea here</span>
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              onCreateNoteAt(contextMenu.worldX, contextMenu.worldY);
+              setContextMenu(null);
+            }}
+          >
+            <span
+              className="context-menu-swatch"
+              style={{ background: '#fef08a', border: '1.5px solid #eab308' }}
+            />
+            <span>New Sticky Note here</span>
+          </button>
+        </div>
+      )}
+
       <div className="canvas-hint">
-        Drag any node to move · Drop onto another idea to attach · Double-click to edit · Tab: child · ⌘/Ctrl+Z: undo
+        Double-click space: sticky note · Right-click space: add idea/note · Drag to move · Drop onto idea to attach · ⌘/Ctrl+Z: undo
       </div>
     </div>
   );
@@ -500,4 +724,37 @@ function truncate(text: string, maxChars: number): string {
     return text;
   }
   return `${text.slice(0, maxChars - 1)}…`;
+}
+
+function wrapText(text: string, maxCharsPerLine: number, maxLines: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return [''];
+  }
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length <= maxCharsPerLine) {
+      current = next;
+    } else {
+      if (current) {
+        lines.push(current);
+      }
+      current = word.length > maxCharsPerLine ? `${word.slice(0, maxCharsPerLine - 1)}…` : word;
+    }
+    if (lines.length === maxLines) {
+      break;
+    }
+  }
+
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  } else if (current && lines.length === maxLines) {
+    const last = lines[maxLines - 1];
+    lines[maxLines - 1] = last.endsWith('…') ? last : `${last.slice(0, maxCharsPerLine - 1)}…`;
+  }
+
+  return lines;
 }

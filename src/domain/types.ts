@@ -9,6 +9,7 @@ export interface NodeMetadata {
   collapsed?: boolean;
   offsetX?: number;
   offsetY?: number;
+  floating?: boolean;
 }
 
 export interface SerializedNode {

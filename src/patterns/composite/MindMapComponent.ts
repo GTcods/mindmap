@@ -24,6 +24,7 @@ export abstract class MindMapComponent {
       collapsed: metadata?.collapsed ?? false,
       offsetX: metadata?.offsetX,
       offsetY: metadata?.offsetY,
+      floating: metadata?.floating,
     };
   }
 

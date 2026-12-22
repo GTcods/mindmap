@@ -153,6 +153,7 @@ export class MoveNodeCommand implements MindMapCommand {
   private oldIndex = -1;
   private oldOffsetX?: number;
   private oldOffsetY?: number;
+  private oldFloating?: boolean;
 
   constructor(
     document: MindMapDocument,
@@ -167,9 +168,9 @@ export class MoveNodeCommand implements MindMapCommand {
     const node = document.findNode(nodeId);
     const target = document.findNode(newParentId);
     this.description =
-      node?.getParent()?.id === newParentId
+      node?.getParent()?.id === newParentId && !node?.metadata.floating
         ? `Reorder "${node?.text ?? nodeId}"`
-        : `Move "${node?.text ?? nodeId}" → "${target?.text ?? newParentId}"`;
+        : `Attach "${node?.text ?? nodeId}" → "${target?.text ?? newParentId}"`;
   }
 
   execute(): void {
@@ -187,12 +188,14 @@ export class MoveNodeCommand implements MindMapCommand {
     this.oldIndex = currentParent.getChildIndex(node.id);
     this.oldOffsetX = node.metadata.offsetX;
     this.oldOffsetY = node.metadata.offsetY;
+    this.oldFloating = node.metadata.floating;
 
-    if (currentParent.id === newParent.id && this.targetIndex !== undefined) {
+    if (currentParent.id === newParent.id && this.targetIndex !== undefined && !node.metadata.floating) {
       currentParent.moveChildToIndex(node.id, this.targetIndex);
     } else {
       currentParent.removeChild(node.id);
       newParent.metadata.collapsed = false;
+      node.metadata.floating = undefined;
       node.metadata.offsetX = undefined;
       node.metadata.offsetY = undefined;
       newParent.addChild(node, this.targetIndex);
@@ -209,10 +212,11 @@ export class MoveNodeCommand implements MindMapCommand {
       return;
     }
     const currentParent = node.getParent();
-    if (currentParent instanceof IdeaNode && currentParent.id === oldParent.id) {
+    if (currentParent instanceof IdeaNode && currentParent.id === oldParent.id && !this.oldFloating) {
       oldParent.moveChildToIndex(node.id, this.oldIndex);
     } else if (currentParent instanceof IdeaNode) {
       currentParent.removeChild(node.id);
+      node.metadata.floating = this.oldFloating;
       node.metadata.offsetX = this.oldOffsetX;
       node.metadata.offsetY = this.oldOffsetY;
       oldParent.addChild(node, this.oldIndex);
@@ -272,6 +276,9 @@ export class ResetPositionsCommand implements MindMapCommand {
   execute(): void {
     this.previousOffsets.clear();
     this.document.root.traverse((node) => {
+      if (node.metadata.floating) {
+        return;
+      }
       if (node.metadata.offsetX !== undefined || node.metadata.offsetY !== undefined) {
         this.previousOffsets.set(node.id, {
           offsetX: node.metadata.offsetX,
