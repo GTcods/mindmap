@@ -1,6 +1,4 @@
-import { UniqueIdGenerator } from '../../domain/IdGenerator';
 import type { NodeId, NodeMetadata } from '../../domain/types';
-import type { CloneOptions } from '../prototype/Prototype';
 import { MindMapComponent } from './MindMapComponent';
 
 /**
@@ -64,23 +62,5 @@ export class IdeaNode extends MindMapComponent {
     const [child] = this.children.splice(currentIndex, 1);
     this.children.splice(clamped, 0, child);
     return true;
-  }
-
-  /**
-   * PROTOTYPE PATTERN (Concrete Implementation)
-   *
-   * Recursively clones this node and its entire subtree with freshly minted IDs.
-   */
-  clone(options?: CloneOptions): IdeaNode {
-    const idGen = options?.idGenerator ?? new UniqueIdGenerator();
-    const label = options?.labelSuffix ? `${this.text}${options.labelSuffix}` : this.text;
-    const copy = new IdeaNode(idGen.nextId('idea'), label, {
-      ...this.metadata,
-      createdAt: new Date().toISOString(),
-    });
-    for (const child of this.children) {
-      copy.addChild(child.clone({ idGenerator: idGen }));
-    }
-    return copy;
   }
 }

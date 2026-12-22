@@ -12,7 +12,7 @@ export type MindMapEvent =
   | { type: 'selection:changed'; selectedId: NodeId | null }
   | { type: 'history:changed'; canUndo: boolean; canRedo: boolean }
   | { type: 'view:changed'; layout: LayoutKind; style: StyleKind }
-  | { type: 'validation:failed'; message: string; validator: string };
+  | { type: 'validation:failed'; message: string; rule: string };
 
 export type EventObserver = (event: MindMapEvent) => void;
 

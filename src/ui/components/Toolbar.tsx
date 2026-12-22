@@ -1,5 +1,5 @@
+import type { TemplateId } from '../../domain/templates';
 import type { LayoutKind, StyleKind } from '../../domain/types';
-import type { TemplateId } from '../../patterns/builder/MindMapDirector';
 
 interface ToolbarProps {
   hasSelection: boolean;
@@ -72,7 +72,7 @@ export function Toolbar({
           className="btn"
           onClick={onDuplicate}
           disabled={!hasSelection || isRootSelected}
-          title="Duplicate selected subtree using Prototype (Cmd/Ctrl+D)"
+          title="Duplicate selected subtree (Cmd/Ctrl+D)"
         >
           Duplicate
         </button>
@@ -156,7 +156,7 @@ export function Toolbar({
           Import / Export
         </button>
         <button className="btn" onClick={onOpenPatterns}>
-          Patterns (9)
+          Patterns (5)
         </button>
       </div>
     </header>

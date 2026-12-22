@@ -1,17 +1,13 @@
 import { UniqueIdGenerator, type IdGenerator } from '../domain/IdGenerator';
 import type { MindMapDocument } from '../domain/MindMapDocument';
+import { createNode } from '../domain/nodeOperations';
+import { createTemplateDocument, type TemplateId } from '../domain/templates';
 import type { DocumentStats, LayoutKind, NodeId, NodeKind, StyleKind } from '../domain/types';
+import { validateOperation, type OperationRequest, type ValidationResult } from '../domain/validation';
 import { FormatAdapterRegistry, type FormatId, type MindMapFormatAdapter } from '../patterns/adapter/FormatAdapter';
 import { createLayoutEngine, type MindMapLayout } from '../patterns/bridge/LayoutEngine';
 import { createRenderStyle } from '../patterns/bridge/RenderStyle';
 import type { SceneGraph } from '../patterns/bridge/SceneGraph';
-import { MindMapDirector, type TemplateId } from '../patterns/builder/MindMapDirector';
-import {
-  createDefaultValidationChain,
-  type OperationValidator,
-  type ValidationRequest,
-  type ValidationResult,
-} from '../patterns/chain/ValidationChain';
 import { CommandHistory, type HistoryEntry } from '../patterns/command/CommandHistory';
 import {
   AddNodeCommand,
@@ -23,7 +19,6 @@ import {
 } from '../patterns/command/commands';
 import type { MindMapComponent } from '../patterns/composite/MindMapComponent';
 import { IdeaNode } from '../patterns/composite/IdeaNode';
-import { NodeFactoryRegistry } from '../patterns/factory/NodeFactory';
 import { MindMapEventBus, type EventObserver } from '../patterns/observer/EventBus';
 
 export interface ControllerOptions {
@@ -34,15 +29,13 @@ export interface ControllerOptions {
 }
 
 /**
- * Application Controller coordinating all 9 GoF design patterns in a pure,
- * dependency-injected, framework-agnostic TypeScript facade.
+ * Application Controller coordinating the 5 core GoF design patterns
+ * (Composite, Command, Observer, Bridge, Adapter) in a pure, dependency-injected,
+ * framework-agnostic TypeScript facade.
  */
 export class MindMapController {
   readonly eventBus = new MindMapEventBus();
   readonly history = new CommandHistory();
-  readonly validatorChain: OperationValidator;
-  readonly factory: NodeFactoryRegistry;
-  readonly director: MindMapDirector;
   readonly adapters: FormatAdapterRegistry;
   private readonly idGenerator: IdGenerator;
 
@@ -54,12 +47,9 @@ export class MindMapController {
 
   constructor(options: ControllerOptions = {}) {
     this.idGenerator = options.idGenerator ?? new UniqueIdGenerator();
-    this.factory = new NodeFactoryRegistry(this.idGenerator);
-    this.director = new MindMapDirector(this.idGenerator);
     this.adapters = new FormatAdapterRegistry(this.idGenerator);
-    this.validatorChain = createDefaultValidationChain();
 
-    this.document = options.document ?? this.director.createStarterMap();
+    this.document = options.document ?? createTemplateDocument('starter', this.idGenerator);
     this.selectedId = this.document.root.id;
     this.layoutKind = options.layout ?? 'horizontal';
     this.styleKind = options.style ?? 'organic';
@@ -144,14 +134,18 @@ export class MindMapController {
     }
 
     const parent = this.document.findNode(parentId)!;
-    const node = this.factory.create(kind, {
-      text,
-      depth: parent.getDepth() + 1,
-      metadata:
-        kind === 'idea' && parent.getDepth() > 0 && parent.metadata.color
-          ? { color: parent.metadata.color }
-          : undefined,
-    });
+    const node = createNode(
+      kind,
+      {
+        text,
+        depth: parent.getDepth() + 1,
+        metadata:
+          kind === 'idea' && parent.getDepth() > 0 && parent.metadata.color
+            ? { color: parent.metadata.color }
+            : undefined,
+      },
+      this.idGenerator,
+    );
 
     const cmd = new AddNodeCommand(this.document, parentId, node, index);
     this.history.execute(cmd);
@@ -345,7 +339,10 @@ export class MindMapController {
   }
 
   loadTemplate(templateId: TemplateId): void {
-    this.replaceDocument(this.director.createTemplate(templateId), `Load template: ${templateId}`);
+    this.replaceDocument(
+      createTemplateDocument(templateId, this.idGenerator),
+      `Load template: ${templateId}`,
+    );
   }
 
   replaceDocument(newDoc: MindMapDocument, reason = 'Replace document'): void {
@@ -368,13 +365,13 @@ export class MindMapController {
     return this.adapters.list();
   }
 
-  private validate(request: ValidationRequest): ValidationResult {
-    const result = this.validatorChain.validate(request);
+  private validate(request: OperationRequest): ValidationResult {
+    const result = validateOperation(request);
     if (!result.valid) {
       this.eventBus.notify({
         type: 'validation:failed',
         message: result.reason ?? 'Operation rejected.',
-        validator: result.failedValidator ?? 'ValidationChain',
+        rule: result.rule ?? 'Validation',
       });
     }
     return result;

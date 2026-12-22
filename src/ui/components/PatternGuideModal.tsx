@@ -10,40 +10,16 @@ const PATTERNS = [
     role: 'Uniform tree interface (MindMapComponent) with composite IdeaNode branches and terminal NoteLeaf items.',
   },
   {
-    name: 'Prototype',
-    category: 'Creational',
-    path: 'src/patterns/prototype/',
-    role: 'Deep-clones any node or subtree with freshly generated IDs to power "Duplicate Branch".',
-  },
-  {
-    name: 'Factory Method',
-    category: 'Creational',
-    path: 'src/patterns/factory/',
-    role: 'IdeaNodeCreator and NoteLeafCreator encapsulate ID generation, timestamps, and depth-based default colors.',
-  },
-  {
-    name: 'Builder',
-    category: 'Creational',
-    path: 'src/patterns/builder/',
-    role: 'MindMapBuilder fluent cursor API + MindMapDirector construct preset templates cleanly.',
-  },
-  {
     name: 'Command',
     category: 'Behavioral',
     path: 'src/patterns/command/',
-    role: 'Add, Edit, Delete, Move, Duplicate, and Collapse commands managed by CommandHistory for Undo/Redo.',
+    role: 'Add, Edit, Delete, Move, Duplicate, and Collapse commands managed by CommandHistory for multi-step Undo/Redo.',
   },
   {
     name: 'Observer',
     category: 'Behavioral',
     path: 'src/patterns/observer/',
     role: 'Typed MindMapEventBus decouples domain mutations from React rendering and LocalStorageObserver auto-save.',
-  },
-  {
-    name: 'Chain of Responsibility',
-    category: 'Behavioral',
-    path: 'src/patterns/chain/',
-    role: '5-step pre-execution validation pipeline (existence, root protection, leaf protection, cycle prevention, non-empty label).',
   },
   {
     name: 'Bridge',
@@ -64,7 +40,7 @@ export function PatternGuideModal({ onClose }: PatternGuideModalProps) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Architecture & Design Patterns (9 GoF Patterns)</h2>
+          <h2>Architecture & Design Patterns (5 Essential Patterns)</h2>
           <button className="btn" onClick={onClose}>
             ✕
           </button>
@@ -105,10 +81,11 @@ export function PatternGuideModal({ onClose }: PatternGuideModalProps) {
               padding: '10px 12px',
             }}
           >
-            <strong>Intentionally omitted:</strong> <em>Singleton</em> (dependency injection keeps
-            controller, bus, and history isolated and testable) and <em>Abstract Factory</em>{' '}
-            (Bridge + Factory Method already separate styles, layouts, and node instantiation
-            without redundant product-family hierarchies).
+            <strong>Intentionally omitted to avoid over-engineering:</strong>{' '}
+            <em>Singleton</em> (dependency injection keeps state testable),{' '}
+            <em>Abstract Factory</em> (Bridge separates visual styles and layouts cleanly), and{' '}
+            <em>Factory Method, Builder, Prototype, Chain of Responsibility</em> (replaced by plain,
+            idiomatic TypeScript functions in <code>src/domain/</code>).
           </div>
         </div>
 

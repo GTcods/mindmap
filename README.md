@@ -1,6 +1,6 @@
 # MindMap Studio (`Խելքագծի ստեղծման գործիք`)
 
-An interactive, local-first Mind-Map creation web application built with **TypeScript, React, and Vite**, structured around a clean subset of **9 Gang of Four (GoF) design patterns**.
+An interactive, local-first Mind-Map creation web application built with **TypeScript, React, and Vite**, structured around **5 essential Gang of Four (GoF) design patterns** where each pattern genuinely earns its abstraction.
 
 ## Run Locally
 
@@ -39,11 +39,7 @@ See [`SPEC.md`](./SPEC.md) for the full architectural specification and rational
 | Pattern | Location | Role |
 |---|---|---|
 | **Composite** | `src/patterns/composite/` | Uniform tree hierarchy (`MindMapComponent`, `IdeaNode`, `NoteLeaf`). |
-| **Prototype** | `src/patterns/prototype/` | Deep subtree cloning with freshly generated IDs (`Duplicate Branch`). |
-| **Factory Method** | `src/patterns/factory/` | Typed node creation (`IdeaNodeCreator`, `NoteLeafCreator`) with default metadata/colors. |
-| **Builder** | `src/patterns/builder/` | Fluent tree builder (`MindMapBuilder`) + preset templates (`MindMapDirector`). |
 | **Command** | `src/patterns/command/` | Reversible mutations (`Add`, `Edit`, `Delete`, `Move`, `Duplicate`, `Collapse`) + `CommandHistory`. |
 | **Observer** | `src/patterns/observer/` | Typed `MindMapEventBus` decoupling domain state from React UI and `LocalStorageObserver`. |
-| **Chain of Responsibility** | `src/patterns/chain/` | 5-validator pre-execution pipeline guarding tree invariants (cycle prevention, root/leaf protection, non-empty text). |
 | **Bridge** | `src/patterns/bridge/` | Decouples 3 Layout abstractions from 3 `RenderStyle` implementors (9 combinations). |
 | **Adapter** | `src/patterns/adapter/` | Import/export adapters for JSON, Markdown Outline, and Mermaid Mindmap formats. |

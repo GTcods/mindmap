@@ -1,24 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { MindMapController } from '../src/application/MindMapController';
 import { SequentialIdGenerator } from '../src/domain/IdGenerator';
+import { cloneSubtree, createNode } from '../src/domain/nodeOperations';
+import { buildDocumentFromBlueprint, createTemplateDocument } from '../src/domain/templates';
+import { validateOperation } from '../src/domain/validation';
 import { JsonFormatAdapter } from '../src/patterns/adapter/JsonFormatAdapter';
 import { MarkdownOutlineAdapter } from '../src/patterns/adapter/MarkdownOutlineAdapter';
 import { MermaidMindmapAdapter } from '../src/patterns/adapter/MermaidMindmapAdapter';
 import { createLayoutEngine } from '../src/patterns/bridge/LayoutEngine';
-import { MindMapBuilder } from '../src/patterns/builder/MindMapBuilder';
-import { MindMapDirector } from '../src/patterns/builder/MindMapDirector';
-import { createDefaultValidationChain } from '../src/patterns/chain/ValidationChain';
 import { IdeaNode } from '../src/patterns/composite/IdeaNode';
 import { NoteLeaf } from '../src/patterns/composite/NoteLeaf';
-import { NodeFactoryRegistry } from '../src/patterns/factory/NodeFactory';
 import type { MindMapEvent } from '../src/patterns/observer/EventBus';
 
-describe('Mind-Map Design Patterns Suite', () => {
-  it('Composite + Factory Method: builds uniform tree of IdeaNodes and terminal NoteLeaves', () => {
-    const factory = new NodeFactoryRegistry(new SequentialIdGenerator());
-    const root = factory.create('idea', { text: 'Root', depth: 0 }) as IdeaNode;
-    const branch = factory.create('idea', { text: 'Branch A', depth: 1 }) as IdeaNode;
-    const leaf = factory.create('note', { text: 'Reference link', depth: 2 });
+describe('Mind-Map Architecture & Design Patterns Suite', () => {
+  it('Composite: builds uniform tree of IdeaNodes and terminal NoteLeaves', () => {
+    const idGen = new SequentialIdGenerator();
+    const root = createNode('idea', { text: 'Root', depth: 0 }, idGen) as IdeaNode;
+    const branch = createNode('idea', { text: 'Branch A', depth: 1 }, idGen) as IdeaNode;
+    const leaf = createNode('note', { text: 'Reference link', depth: 2 }, idGen);
 
     root.addChild(branch);
     branch.addChild(leaf);
@@ -33,27 +32,36 @@ describe('Mind-Map Design Patterns Suite', () => {
     expect(root.findById(leaf.id)).toBe(leaf);
   });
 
-  it('Prototype: deep-clones an entire subtree with distinct freshly minted IDs', () => {
+  it('cloneSubtree: deep-clones an entire subtree with distinct freshly minted IDs', () => {
     const idGen = new SequentialIdGenerator();
-    const doc = new MindMapBuilder(idGen)
-      .root('Central')
-      .addIdea('Alpha')
-      .enter()
-      .addIdea('Child 1')
-      .addNote('Leaf 1')
-      .up()
-      .build();
+    const doc = buildDocumentFromBlueprint(
+      {
+        title: 'Clone Test',
+        root: {
+          text: 'Central',
+          children: [
+            {
+              text: 'Alpha',
+              children: [
+                { text: 'Child 1' },
+                { text: 'Leaf 1', kind: 'note' },
+              ],
+            },
+          ],
+        },
+      },
+      idGen,
+    );
 
     const alpha = doc.root.getChildren()[0] as IdeaNode;
-    const cloned = alpha.clone({ idGenerator: idGen, labelSuffix: ' (Copy)' });
+    const cloned = cloneSubtree(alpha, idGen, ' (Copy)');
 
     expect(cloned.text).toBe('Alpha (Copy)');
     expect(cloned.id).not.toBe(alpha.id);
     expect(cloned.getSubtreeSize()).toBe(alpha.getSubtreeSize());
 
     const originalIds = new Set(alpha.collectSubtreeIds());
-    const clonedIds = cloned.collectSubtreeIds();
-    for (const cid of clonedIds) {
+    for (const cid of cloned.collectSubtreeIds()) {
       expect(originalIds.has(cid)).toBe(false);
     }
 
@@ -62,41 +70,48 @@ describe('Mind-Map Design Patterns Suite', () => {
     expect(alpha.getChildren()[0].text).toBe('Child 1');
   });
 
-  it('Builder + Director: constructs structured templates cleanly', () => {
-    const director = new MindMapDirector(new SequentialIdGenerator());
-    const patternsMap = director.createDesignPatternsMap();
+  it('Templates: builds structured preset documents from declarative blueprints', () => {
+    const patternsMap = createTemplateDocument('patterns', new SequentialIdGenerator());
     const stats = patternsMap.getStats();
 
-    expect(patternsMap.root.text).toBe('Design Patterns');
+    expect(patternsMap.root.text).toBe('5 Essential Patterns');
     expect(patternsMap.root.getChildren().map((c) => c.text)).toEqual([
-      'Creational',
       'Structural',
       'Behavioral',
     ]);
-    expect(stats.noteCount).toBe(9);
+    expect(stats.noteCount).toBe(5);
     expect(stats.maxDepth).toBe(3);
   });
 
-  it('Chain of Responsibility: blocks root deletion, leaf children, cycles, and empty labels', () => {
-    const doc = new MindMapBuilder(new SequentialIdGenerator())
-      .root('Root')
-      .addIdea('Parent')
-      .enter()
-      .addIdea('Child')
-      .addNote('Terminal Note')
-      .up()
-      .build();
+  it('Validation: blocks root deletion, leaf children, cycles, and empty labels', () => {
+    const doc = buildDocumentFromBlueprint(
+      {
+        title: 'Validation Test',
+        root: {
+          text: 'Root',
+          children: [
+            {
+              text: 'Parent',
+              children: [
+                { text: 'Child' },
+                { text: 'Terminal Note', kind: 'note' },
+              ],
+            },
+          ],
+        },
+      },
+      new SequentialIdGenerator(),
+    );
 
     const parent = doc.root.getChildren()[0];
     const child = parent.getChildren()[0];
     const note = parent.getChildren()[1];
-    const chain = createDefaultValidationChain();
 
-    const delRoot = chain.validate({ action: 'delete', document: doc, nodeId: doc.root.id });
+    const delRoot = validateOperation({ action: 'delete', document: doc, nodeId: doc.root.id });
     expect(delRoot.valid).toBe(false);
-    expect(delRoot.failedValidator).toBe('RootProtectionValidator');
+    expect(delRoot.rule).toBe('RootProtection');
 
-    const addUnderLeaf = chain.validate({
+    const addUnderLeaf = validateOperation({
       action: 'add',
       document: doc,
       parentId: note.id,
@@ -104,34 +119,39 @@ describe('Mind-Map Design Patterns Suite', () => {
       text: 'Illegal',
     });
     expect(addUnderLeaf.valid).toBe(false);
-    expect(addUnderLeaf.failedValidator).toBe('LeafParentValidator');
+    expect(addUnderLeaf.rule).toBe('LeafParent');
 
-    const cycleMove = chain.validate({
+    const cycleMove = validateOperation({
       action: 'move',
       document: doc,
       nodeId: parent.id,
       newParentId: child.id,
     });
     expect(cycleMove.valid).toBe(false);
-    expect(cycleMove.failedValidator).toBe('CyclePreventionValidator');
+    expect(cycleMove.rule).toBe('CyclePrevention');
 
-    const emptyEdit = chain.validate({
+    const emptyEdit = validateOperation({
       action: 'edit',
       document: doc,
       nodeId: child.id,
       text: '   ',
     });
     expect(emptyEdit.valid).toBe(false);
-    expect(emptyEdit.failedValidator).toBe('NonEmptyTextValidator');
+    expect(emptyEdit.rule).toBe('NonEmptyText');
   });
 
   it('Command + Observer: supports add, edit, move, duplicate, delete with full undo/redo and events', () => {
     const idGen = new SequentialIdGenerator();
-    const doc = new MindMapBuilder(idGen)
-      .root('Root')
-      .addIdea('A')
-      .addIdea('B')
-      .build();
+    const doc = buildDocumentFromBlueprint(
+      {
+        title: 'Command Test',
+        root: {
+          text: 'Root',
+          children: [{ text: 'A' }, { text: 'B' }],
+        },
+      },
+      idGen,
+    );
     const controller = new MindMapController({ document: doc, idGenerator: idGen });
 
     const observedEvents: MindMapEvent[] = [];
@@ -182,7 +202,7 @@ describe('Mind-Map Design Patterns Suite', () => {
   });
 
   it('Bridge: combines all 3 layout abstractions × 3 render styles independently', () => {
-    const doc = new MindMapDirector(new SequentialIdGenerator()).createStarterMap();
+    const doc = createTemplateDocument('starter', new SequentialIdGenerator());
     const layouts = ['horizontal', 'vertical', 'radial'] as const;
     const styles = ['organic', 'blueprint', 'midnight'] as const;
 
@@ -204,16 +224,25 @@ describe('Mind-Map Design Patterns Suite', () => {
   });
 
   it('Adapter: round-trips documents through JSON, Markdown Outline, and Mermaid adapters', () => {
-    const original = new MindMapBuilder(new SequentialIdGenerator())
-      .withTitle('Study Plan')
-      .root('Algorithms')
-      .addIdea('Trees')
-      .enter()
-      .addIdea('AVL')
-      .addNote('Self-balancing BST')
-      .up()
-      .addIdea('Graphs')
-      .build();
+    const original = buildDocumentFromBlueprint(
+      {
+        title: 'Study Plan',
+        root: {
+          text: 'Algorithms',
+          children: [
+            {
+              text: 'Trees',
+              children: [
+                { text: 'AVL' },
+                { text: 'Self-balancing BST', kind: 'note' },
+              ],
+            },
+            { text: 'Graphs' },
+          ],
+        },
+      },
+      new SequentialIdGenerator(),
+    );
 
     const adapters = [
       new JsonFormatAdapter(new SequentialIdGenerator()),

@@ -1,5 +1,6 @@
 import type { IdGenerator } from '../../domain/IdGenerator';
 import type { MindMapDocument } from '../../domain/MindMapDocument';
+import { cloneSubtree } from '../../domain/nodeOperations';
 import type { NodeId } from '../../domain/types';
 import { IdeaNode } from '../composite/IdeaNode';
 import type { MindMapComponent } from '../composite/MindMapComponent';
@@ -212,8 +213,8 @@ export class MoveNodeCommand implements MindMapCommand {
 }
 
 /**
- * Combines COMMAND + PROTOTYPE: clones a node (and its full subtree) with fresh
- * IDs and inserts it right after the source node as an undoable operation.
+ * Deep-clones a node (and its full subtree) with fresh IDs and inserts it
+ * right after the source node as an undoable operation.
  */
 export class DuplicateSubtreeCommand implements MindMapCommand {
   readonly description: string;
@@ -248,11 +249,7 @@ export class DuplicateSubtreeCommand implements MindMapCommand {
     }
 
     if (!this.clonedNode) {
-      // Uses Prototype.clone() for deep subtree cloning with new IDs
-      this.clonedNode = source.clone({
-        idGenerator: this.idGenerator,
-        labelSuffix: ' (Copy)',
-      });
+      this.clonedNode = cloneSubtree(source, this.idGenerator, ' (Copy)');
     }
     this.parentId = parent.id;
     this.insertIndex = parent.getChildIndex(source.id) + 1;

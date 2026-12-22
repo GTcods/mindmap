@@ -1,14 +1,13 @@
 import type { NodeId, NodeKind, NodeMetadata, SerializedNode } from '../../domain/types';
-import type { CloneOptions, Prototype } from '../prototype/Prototype';
 
 /**
  * COMPOSITE PATTERN (Component Base)
  *
  * Defines the uniform interface for both composite branch nodes (`IdeaNode`)
  * and terminal leaf annotations (`NoteLeaf`). Traversal, search, metrics,
- * serialization, and deep cloning work identically across the whole tree.
+ * and serialization work identically across the whole tree.
  */
-export abstract class MindMapComponent implements Prototype<MindMapComponent> {
+export abstract class MindMapComponent {
   readonly id: NodeId;
   abstract readonly kind: NodeKind;
   text: string;
@@ -41,8 +40,6 @@ export abstract class MindMapComponent implements Prototype<MindMapComponent> {
   abstract isComposite(): boolean;
 
   abstract getChildren(): readonly MindMapComponent[];
-
-  abstract clone(options?: CloneOptions): MindMapComponent;
 
   getDepth(): number {
     let depth = 0;

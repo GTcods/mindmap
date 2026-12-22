@@ -1,8 +1,8 @@
 import { UniqueIdGenerator, type IdGenerator } from '../../domain/IdGenerator';
 import { MindMapDocument } from '../../domain/MindMapDocument';
+import { createNode } from '../../domain/nodeOperations';
 import { IdeaNode } from '../composite/IdeaNode';
 import type { MindMapComponent } from '../composite/MindMapComponent';
-import { NodeFactoryRegistry } from '../factory/NodeFactory';
 import type { MindMapFormatAdapter } from './FormatAdapter';
 
 /**
@@ -16,11 +16,9 @@ export class MermaidMindmapAdapter implements MindMapFormatAdapter {
   readonly extension = '.mmd';
   readonly mimeType = 'text/plain';
   private readonly idGenerator: IdGenerator;
-  private readonly factory: NodeFactoryRegistry;
 
   constructor(idGenerator: IdGenerator = new UniqueIdGenerator()) {
     this.idGenerator = idGenerator;
-    this.factory = new NodeFactoryRegistry(idGenerator);
   }
 
   export(document: MindMapDocument): string {
@@ -65,7 +63,7 @@ export class MermaidMindmapAdapter implements MindMapFormatAdapter {
     const rootLine = rawLines[index];
     const rootIndent = rootLine.length - rootLine.trimStart().length;
     const rootText = this.unwrapMermaidNode(rootLine.trim()).text;
-    const root = this.factory.create('idea', { text: rootText, depth: 0 }) as IdeaNode;
+    const root = createNode('idea', { text: rootText, depth: 0 }, this.idGenerator) as IdeaNode;
     const stack: Array<{ indent: number; node: IdeaNode }> = [{ indent: rootIndent, node: root }];
 
     for (let i = index + 1; i < rawLines.length; i += 1) {
@@ -83,9 +81,9 @@ export class MermaidMindmapAdapter implements MindMapFormatAdapter {
       const depth = parent.getDepth() + 1;
 
       if (isNote) {
-        parent.addChild(this.factory.create('note', { text, depth }));
+        parent.addChild(createNode('note', { text, depth }, this.idGenerator));
       } else {
-        const idea = this.factory.create('idea', { text, depth }) as IdeaNode;
+        const idea = createNode('idea', { text, depth }, this.idGenerator) as IdeaNode;
         parent.addChild(idea);
         stack.push({ indent, node: idea });
       }

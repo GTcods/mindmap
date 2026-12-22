@@ -1,8 +1,8 @@
 import { UniqueIdGenerator, type IdGenerator } from '../../domain/IdGenerator';
 import { MindMapDocument } from '../../domain/MindMapDocument';
+import { createNode } from '../../domain/nodeOperations';
 import { IdeaNode } from '../composite/IdeaNode';
 import type { MindMapComponent } from '../composite/MindMapComponent';
-import { NodeFactoryRegistry } from '../factory/NodeFactory';
 import type { MindMapFormatAdapter } from './FormatAdapter';
 
 /**
@@ -17,11 +17,9 @@ export class MarkdownOutlineAdapter implements MindMapFormatAdapter {
   readonly extension = '.md';
   readonly mimeType = 'text/markdown';
   private readonly idGenerator: IdGenerator;
-  private readonly factory: NodeFactoryRegistry;
 
   constructor(idGenerator: IdGenerator = new UniqueIdGenerator()) {
     this.idGenerator = idGenerator;
-    this.factory = new NodeFactoryRegistry(idGenerator);
   }
 
   export(document: MindMapDocument): string {
@@ -60,7 +58,7 @@ export class MarkdownOutlineAdapter implements MindMapFormatAdapter {
       startIndex = 1;
     }
 
-    const root = this.factory.create('idea', { text: rootTitle, depth: 0 }) as IdeaNode;
+    const root = createNode('idea', { text: rootTitle, depth: 0 }, this.idGenerator) as IdeaNode;
     const stack: Array<{ level: number; node: IdeaNode }> = [{ level: -1, node: root }];
 
     for (let i = startIndex; i < rawLines.length; i += 1) {
@@ -86,10 +84,10 @@ export class MarkdownOutlineAdapter implements MindMapFormatAdapter {
       const depth = parent.getDepth() + 1;
 
       if (isNote) {
-        const note = this.factory.create('note', { text, depth });
+        const note = createNode('note', { text, depth }, this.idGenerator);
         parent.addChild(note);
       } else {
-        const idea = this.factory.create('idea', { text, depth }) as IdeaNode;
+        const idea = createNode('idea', { text, depth }, this.idGenerator) as IdeaNode;
         parent.addChild(idea);
         stack.push({ level, node: idea });
       }

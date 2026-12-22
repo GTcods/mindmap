@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LocalStorageObserver } from '../application/LocalStorageObserver';
 import { MindMapController } from '../application/MindMapController';
+import type { TemplateId } from '../domain/templates';
 import type { LayoutKind, NodeId, StyleKind } from '../domain/types';
 import type { FormatId } from '../patterns/adapter/FormatAdapter';
-import type { TemplateId } from '../patterns/builder/MindMapDirector';
 import { ImportExportModal } from './components/ImportExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { MindMapCanvas } from './components/MindMapCanvas';
@@ -58,7 +58,7 @@ export function App() {
       if (event.type === 'validation:failed') {
         showToast({
           message: event.message,
-          tag: event.validator,
+          tag: event.rule,
           variant: 'error',
         });
         return;
@@ -202,7 +202,7 @@ export function App() {
     controller.loadTemplate(template);
     setEditingId(null);
     setFitSignal((n) => n + 1);
-    showToast({ message: `Loaded "${template}" template via MindMapDirector.`, variant: 'info' });
+    showToast({ message: `Loaded "${template}" template.`, variant: 'info' });
   };
 
   const handleImport = (format: FormatId, raw: string) => {
