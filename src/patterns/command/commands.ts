@@ -151,6 +151,8 @@ export class MoveNodeCommand implements MindMapCommand {
   private readonly targetIndex?: number;
   private oldParentId: NodeId | null = null;
   private oldIndex = -1;
+  private oldOffsetX?: number;
+  private oldOffsetY?: number;
 
   constructor(
     document: MindMapDocument,
@@ -183,12 +185,16 @@ export class MoveNodeCommand implements MindMapCommand {
 
     this.oldParentId = currentParent.id;
     this.oldIndex = currentParent.getChildIndex(node.id);
+    this.oldOffsetX = node.metadata.offsetX;
+    this.oldOffsetY = node.metadata.offsetY;
 
     if (currentParent.id === newParent.id && this.targetIndex !== undefined) {
       currentParent.moveChildToIndex(node.id, this.targetIndex);
     } else {
       currentParent.removeChild(node.id);
       newParent.metadata.collapsed = false;
+      node.metadata.offsetX = undefined;
+      node.metadata.offsetY = undefined;
       newParent.addChild(node, this.targetIndex);
     }
   }
@@ -207,7 +213,83 @@ export class MoveNodeCommand implements MindMapCommand {
       oldParent.moveChildToIndex(node.id, this.oldIndex);
     } else if (currentParent instanceof IdeaNode) {
       currentParent.removeChild(node.id);
+      node.metadata.offsetX = this.oldOffsetX;
+      node.metadata.offsetY = this.oldOffsetY;
       oldParent.addChild(node, this.oldIndex);
+    }
+  }
+}
+
+export class RepositionNodeCommand implements MindMapCommand {
+  readonly description: string;
+  readonly timestamp = new Date().toISOString();
+  private readonly document: MindMapDocument;
+  private readonly nodeId: NodeId;
+  private readonly nextOffsetX: number;
+  private readonly nextOffsetY: number;
+  private prevOffsetX?: number;
+  private prevOffsetY?: number;
+
+  constructor(document: MindMapDocument, nodeId: NodeId, offsetX: number, offsetY: number) {
+    this.document = document;
+    this.nodeId = nodeId;
+    this.nextOffsetX = Math.round(offsetX);
+    this.nextOffsetY = Math.round(offsetY);
+    const node = document.findNode(nodeId);
+    this.prevOffsetX = node?.metadata.offsetX;
+    this.prevOffsetY = node?.metadata.offsetY;
+    this.description = `Drag "${node?.text ?? nodeId}"`;
+  }
+
+  execute(): void {
+    const node = this.document.findNode(this.nodeId);
+    if (!node) {
+      throw new Error(`Node "${this.nodeId}" not found.`);
+    }
+    node.metadata.offsetX = this.nextOffsetX === 0 ? undefined : this.nextOffsetX;
+    node.metadata.offsetY = this.nextOffsetY === 0 ? undefined : this.nextOffsetY;
+  }
+
+  undo(): void {
+    const node = this.document.findNode(this.nodeId);
+    if (node) {
+      node.metadata.offsetX = this.prevOffsetX;
+      node.metadata.offsetY = this.prevOffsetY;
+    }
+  }
+}
+
+export class ResetPositionsCommand implements MindMapCommand {
+  readonly description = 'Auto-align node positions';
+  readonly timestamp = new Date().toISOString();
+  private readonly document: MindMapDocument;
+  private readonly previousOffsets = new Map<NodeId, { offsetX?: number; offsetY?: number }>();
+
+  constructor(document: MindMapDocument) {
+    this.document = document;
+  }
+
+  execute(): void {
+    this.previousOffsets.clear();
+    this.document.root.traverse((node) => {
+      if (node.metadata.offsetX !== undefined || node.metadata.offsetY !== undefined) {
+        this.previousOffsets.set(node.id, {
+          offsetX: node.metadata.offsetX,
+          offsetY: node.metadata.offsetY,
+        });
+        node.metadata.offsetX = undefined;
+        node.metadata.offsetY = undefined;
+      }
+    });
+  }
+
+  undo(): void {
+    for (const [id, saved] of this.previousOffsets.entries()) {
+      const node = this.document.findNode(id);
+      if (node) {
+        node.metadata.offsetX = saved.offsetX;
+        node.metadata.offsetY = saved.offsetY;
+      }
     }
   }
 }

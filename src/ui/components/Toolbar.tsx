@@ -149,7 +149,6 @@ export function Toolbar({
           </option>
           <option value="starter">Starter Overview</option>
           <option value="patterns">GoF Design Patterns</option>
-          <option value="roadmap">Product Roadmap</option>
         </select>
 
         <button className="btn" onClick={onOpenImportExport}>

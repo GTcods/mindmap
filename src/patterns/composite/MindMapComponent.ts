@@ -22,6 +22,8 @@ export abstract class MindMapComponent {
       icon: metadata?.icon,
       createdAt: metadata?.createdAt ?? new Date().toISOString(),
       collapsed: metadata?.collapsed ?? false,
+      offsetX: metadata?.offsetX,
+      offsetY: metadata?.offsetY,
     };
   }
 

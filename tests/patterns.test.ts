@@ -262,4 +262,53 @@ describe('Mind-Map Architecture & Design Patterns Suite', () => {
       expect(trees.getChildren()[1].text).toBe('Self-balancing BST');
     }
   });
+
+  it('Drag repositioning: shifts node and descendants with live preview, undo/redo, and auto-align', () => {
+    const idGen = new SequentialIdGenerator();
+    const doc = buildDocumentFromBlueprint(
+      {
+        title: 'Drag Test',
+        root: {
+          text: 'Root',
+          children: [
+            {
+              text: 'Branch',
+              children: [{ text: 'Child' }],
+            },
+          ],
+        },
+      },
+      idGen,
+    );
+    const controller = new MindMapController({ document: doc, idGenerator: idGen });
+    const branch = doc.root.getChildren()[0];
+    const child = branch.getChildren()[0];
+
+    const before = controller.getSceneGraph();
+    const branchBefore = before.nodes.find((n) => n.id === branch.id)!;
+    const childBefore = before.nodes.find((n) => n.id === child.id)!;
+
+    // Live drag preview shifts branch and child before committing
+    const preview = controller.getSceneGraph({ nodeId: branch.id, dx: 40, dy: -25 });
+    expect(preview.nodes.find((n) => n.id === branch.id)!.x).toBe(branchBefore.x + 40);
+    expect(preview.nodes.find((n) => n.id === child.id)!.y).toBe(childBefore.y - 25);
+
+    // Committing drag persists offset and supports undo/redo
+    expect(controller.repositionNode(branch.id, 40, -25)).toBe(true);
+    expect(controller.hasCustomPositions()).toBe(true);
+    const after = controller.getSceneGraph();
+    expect(after.nodes.find((n) => n.id === branch.id)!.x).toBe(branchBefore.x + 40);
+    expect(after.nodes.find((n) => n.id === child.id)!.y).toBe(childBefore.y - 25);
+
+    expect(controller.undo()).toBe(true);
+    expect(controller.hasCustomPositions()).toBe(false);
+    expect(controller.redo()).toBe(true);
+    expect(controller.hasCustomPositions()).toBe(true);
+
+    // Auto-align resets positions and is also undoable
+    expect(controller.resetPositions()).toBe(true);
+    expect(controller.hasCustomPositions()).toBe(false);
+    expect(controller.undo()).toBe(true);
+    expect(controller.hasCustomPositions()).toBe(true);
+  });
 });

@@ -23,7 +23,7 @@ npm run build
 ## Core Features
 
 - **Tree Editing**: Add branchable `IdeaNode`s (`Tab` for child, `Enter` for sibling) and terminal `NoteLeaf` annotations, inline double-click/`F2` editing, color customization, and branch collapse/expand.
-- **Move / Reparent Nodes**: Drag any non-root node onto another node on the canvas, or use the Inspector's parent dropdown and sibling reorder controls (`Alt+↑` / `Alt+↓`).
+- **Drag & Reparent Nodes**: Drag any node freely on the canvas to reposition it (with live connectors and an **Auto-Align** reset), drop onto another idea to attach/reparent, or reorder siblings (`Alt+↑` / `Alt+↓`).
 - **Duplicate Subtrees**: Deep-clone any node and its entire descendant subtree (`Cmd/Ctrl+D`).
 - **Undo / Redo**: Full multi-step command history (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y`) with a live Command History panel.
 - **Layouts × Styles**: Switch orthogonally between **Horizontal Tree**, **Vertical Tree**, and **Radial Map** layouts and **Organic Curved**, **Blueprint Orthogonal**, and **Midnight Neon** themes.

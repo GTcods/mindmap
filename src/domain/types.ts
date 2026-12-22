@@ -7,6 +7,8 @@ export interface NodeMetadata {
   icon?: string;
   createdAt: string;
   collapsed?: boolean;
+  offsetX?: number;
+  offsetY?: number;
 }
 
 export interface SerializedNode {

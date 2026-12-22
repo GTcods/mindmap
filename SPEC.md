@@ -125,7 +125,7 @@ mindmap/
    - Add child Idea node (`Tab` / toolbar) or terminal Note leaf
    - Add sibling Idea node (`Enter`)
    - Inline text editing (double-click or `F2`) and color customization
-   - Move / reparent any non-root node via **drag-and-drop onto target node** OR via the **Inspector parent selector & sibling reorder controls**
+   - Drag any node freely on the canvas to reposition it (undoable, with **Auto-Align** reset), drop onto another composite idea to reparent, or reorder siblings in the Inspector (`Alt+↑` / `Alt+↓`)
    - Duplicate an entire node subtree (`Cmd/Ctrl+D`)
    - Delete a node and its subtree (`Delete` / `Backspace`)
    - Collapse / expand composite branches with descendant counter badges

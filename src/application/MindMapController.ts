@@ -5,7 +5,7 @@ import { createTemplateDocument, type TemplateId } from '../domain/templates';
 import type { DocumentStats, LayoutKind, NodeId, NodeKind, StyleKind } from '../domain/types';
 import { validateOperation, type OperationRequest, type ValidationResult } from '../domain/validation';
 import { FormatAdapterRegistry, type FormatId, type MindMapFormatAdapter } from '../patterns/adapter/FormatAdapter';
-import { createLayoutEngine, type MindMapLayout } from '../patterns/bridge/LayoutEngine';
+import { createLayoutEngine, type LiveDragOffset, type MindMapLayout } from '../patterns/bridge/LayoutEngine';
 import { createRenderStyle } from '../patterns/bridge/RenderStyle';
 import type { SceneGraph } from '../patterns/bridge/SceneGraph';
 import { CommandHistory, type HistoryEntry } from '../patterns/command/CommandHistory';
@@ -15,6 +15,8 @@ import {
   DuplicateSubtreeCommand,
   EditNodeCommand,
   MoveNodeCommand,
+  RepositionNodeCommand,
+  ResetPositionsCommand,
   ToggleCollapseCommand,
 } from '../patterns/command/commands';
 import type { MindMapComponent } from '../patterns/composite/MindMapComponent';
@@ -99,18 +101,23 @@ export class MindMapController {
     return this.history.canRedo();
   }
 
-  getSceneGraph(): SceneGraph {
-    return this.layoutEngine.render(this.document.root);
+  getSceneGraph(liveDrag?: LiveDragOffset | null): SceneGraph {
+    return this.layoutEngine.render(this.document.root, liveDrag);
   }
 
-  getCompositeNodes(): IdeaNode[] {
-    const list: IdeaNode[] = [];
+  hasCustomPositions(): boolean {
+    let custom = false;
     this.document.root.traverse((node) => {
-      if (node instanceof IdeaNode) {
-        list.push(node);
+      if (node.metadata.offsetX !== undefined || node.metadata.offsetY !== undefined) {
+        custom = true;
       }
     });
-    return list;
+    return custom;
+  }
+
+  isDescendant(ancestorId: NodeId, candidateId: NodeId): boolean {
+    const ancestor = this.document.findNode(ancestorId);
+    return ancestor ? ancestor.isAncestorOf(candidateId) : false;
   }
 
   selectNode(nodeId: NodeId | null): void {
@@ -246,6 +253,34 @@ export class MindMapController {
     return true;
   }
 
+  repositionNode(nodeId: NodeId, deltaX: number, deltaY: number): boolean {
+    const node = this.document.findNode(nodeId);
+    if (!node) {
+      return false;
+    }
+    const roundedDx = Math.round(deltaX);
+    const roundedDy = Math.round(deltaY);
+    if (roundedDx === 0 && roundedDy === 0) {
+      return false;
+    }
+    const nextX = (node.metadata.offsetX ?? 0) + roundedDx;
+    const nextY = (node.metadata.offsetY ?? 0) + roundedDy;
+    const cmd = new RepositionNodeCommand(this.document, nodeId, nextX, nextY);
+    this.history.execute(cmd);
+    this.emitMutation(cmd.description);
+    return true;
+  }
+
+  resetPositions(): boolean {
+    if (!this.hasCustomPositions()) {
+      return false;
+    }
+    const cmd = new ResetPositionsCommand(this.document);
+    this.history.execute(cmd);
+    this.emitMutation(cmd.description);
+    return true;
+  }
+
   reorderSibling(nodeId: NodeId, delta: -1 | 1): boolean {
     const node = this.document.findNode(nodeId);
     const parent = node?.getParent();
@@ -318,6 +353,10 @@ export class MindMapController {
     }
     this.layoutKind = layout;
     this.layoutEngine = createLayoutEngine(this.layoutKind, this.styleKind);
+    this.document.root.traverse((node) => {
+      node.metadata.offsetX = undefined;
+      node.metadata.offsetY = undefined;
+    });
     this.eventBus.notify({
       type: 'view:changed',
       layout: this.layoutKind,

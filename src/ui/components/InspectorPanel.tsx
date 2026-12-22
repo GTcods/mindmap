@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { DocumentStats, NodeId } from '../../domain/types';
 import type { HistoryEntry } from '../../patterns/command/CommandHistory';
-import type { IdeaNode } from '../../patterns/composite/IdeaNode';
 import type { MindMapComponent } from '../../patterns/composite/MindMapComponent';
 
 const COLOR_SWATCHES = [
@@ -17,12 +16,10 @@ const COLOR_SWATCHES = [
 
 interface InspectorPanelProps {
   selectedNode: MindMapComponent | null;
-  compositeNodes: IdeaNode[];
   stats: DocumentStats;
   history: HistoryEntry[];
   onRename: (nodeId: NodeId, text: string) => void;
   onColorChange: (nodeId: NodeId, color: string) => void;
-  onMove: (nodeId: NodeId, newParentId: NodeId) => void;
   onReorder: (nodeId: NodeId, delta: -1 | 1) => void;
   onAddIdea: () => void;
   onAddNote: () => void;
@@ -33,12 +30,10 @@ interface InspectorPanelProps {
 
 export function InspectorPanel({
   selectedNode,
-  compositeNodes,
   stats,
   history,
   onRename,
   onColorChange,
-  onMove,
   onReorder,
   onAddIdea,
   onAddNote,
@@ -65,13 +60,6 @@ export function InspectorPanel({
   const siblingCount = parent ? parent.getChildren().length : 0;
   const siblingIndex =
     selectedNode && parent ? parent.getChildren().findIndex((c) => c.id === selectedNode.id) : -1;
-
-  const validMoveTargets = selectedNode
-    ? compositeNodes.filter(
-        (candidate) =>
-          candidate.id !== selectedNode.id && !selectedNode.isAncestorOf(candidate.id),
-      )
-    : [];
 
   return (
     <aside className="inspector">
@@ -126,27 +114,6 @@ export function InspectorPanel({
                 ))}
               </div>
             </div>
-
-            {!selectedNode.isRoot() && (
-              <div className="field-group">
-                <label className="field-label" htmlFor="reparent-select">
-                  Parent Node (Move / Reparent)
-                </label>
-                <select
-                  id="reparent-select"
-                  className="select-control"
-                  value={parent?.id ?? ''}
-                  onChange={(e) => onMove(selectedNode.id, e.target.value)}
-                >
-                  {validMoveTargets.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {'— '.repeat(candidate.getDepth())}
-                      {candidate.text}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             {!selectedNode.isRoot() && siblingCount > 1 && (
               <div className="field-group">

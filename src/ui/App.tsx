@@ -4,6 +4,7 @@ import { MindMapController } from '../application/MindMapController';
 import type { TemplateId } from '../domain/templates';
 import type { LayoutKind, NodeId, StyleKind } from '../domain/types';
 import type { FormatId } from '../patterns/adapter/FormatAdapter';
+import type { LiveDragOffset } from '../patterns/bridge/LayoutEngine';
 import { ImportExportModal } from './components/ImportExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { MindMapCanvas } from './components/MindMapCanvas';
@@ -36,6 +37,7 @@ export function App() {
 
   const [revision, setRevision] = useState(0);
   const [editingId, setEditingId] = useState<NodeId | null>(null);
+  const [liveDrag, setLiveDrag] = useState<LiveDragOffset | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [showImportExport, setShowImportExport] = useState(false);
   const [showPatterns, setShowPatterns] = useState(false);
@@ -148,16 +150,16 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controller, showImportExport, showPatterns]);
 
-  // Recompute view projection whenever domain revision changes
+  // Recompute view projection whenever domain revision or live drag changes
   const scene = useMemo(() => {
     void revision;
-    return controller.getSceneGraph();
-  }, [controller, revision]);
+    return controller.getSceneGraph(liveDrag);
+  }, [controller, revision, liveDrag]);
 
   const selectedNode = controller.getSelectedNode();
   const stats = controller.getStats();
   const history = controller.getHistory();
-  const compositeNodes = controller.getCompositeNodes();
+  const hasCustomPositions = controller.hasCustomPositions();
 
   const handleAddIdea = () => {
     const parentId = controller.getSelectedId() ?? controller.getDocument().root.id;
@@ -248,6 +250,8 @@ export function App() {
           selectedId={controller.getSelectedId()}
           editingId={editingId}
           fitSignal={fitSignal}
+          hasCustomPositions={hasCustomPositions}
+          isDescendant={(ancestorId, candidateId) => controller.isDescendant(ancestorId, candidateId)}
           onSelect={(id) => controller.selectNode(id)}
           onStartEdit={(id) => setEditingId(id)}
           onCommitEdit={(id, text) => {
@@ -255,18 +259,19 @@ export function App() {
             setEditingId(null);
           }}
           onCancelEdit={() => setEditingId(null)}
+          onDragPreview={setLiveDrag}
+          onRepositionNode={(nodeId, dx, dy) => controller.repositionNode(nodeId, dx, dy)}
+          onResetPositions={() => controller.resetPositions()}
           onMoveNode={(nodeId, newParentId) => controller.moveNode(nodeId, newParentId)}
           onToggleCollapse={(nodeId) => controller.toggleCollapse(nodeId)}
         />
 
         <InspectorPanel
           selectedNode={selectedNode}
-          compositeNodes={compositeNodes}
           stats={stats}
           history={history}
           onRename={(id, text) => controller.editNode(id, { text })}
           onColorChange={(id, color) => controller.editNode(id, { color })}
-          onMove={(nodeId, newParentId) => controller.moveNode(nodeId, newParentId)}
           onReorder={(nodeId, delta) => controller.reorderSibling(nodeId, delta)}
           onAddIdea={handleAddIdea}
           onAddNote={handleAddNote}

@@ -4,7 +4,7 @@ import { createNode } from './nodeOperations';
 import type { NodeKind } from './types';
 import { IdeaNode } from '../patterns/composite/IdeaNode';
 
-export type TemplateId = 'starter' | 'patterns' | 'roadmap';
+export type TemplateId = 'starter' | 'patterns';
 
 export interface NodeBlueprint {
   text: string;
@@ -137,41 +137,6 @@ const TEMPLATES: Record<TemplateId, DocumentBlueprint> = {
               color: '#ec4899',
               children: [{ text: 'React UI sync & localStorage auto-save', kind: 'note' }],
             },
-          ],
-        },
-      ],
-    },
-  },
-  roadmap: {
-    title: 'Product Launch Roadmap',
-    root: {
-      text: 'Q2 Launch Plan',
-      color: '#4f46e5',
-      children: [
-        {
-          text: 'Discovery',
-          color: '#0ea5e9',
-          children: [
-            { text: 'User Interviews', color: '#0ea5e9' },
-            { text: 'Architecture Spec', color: '#0ea5e9' },
-            { text: 'Define domain invariants upfront', kind: 'note' },
-          ],
-        },
-        {
-          text: 'Engineering',
-          color: '#10b981',
-          children: [
-            { text: 'Core Domain Model', color: '#10b981' },
-            { text: 'Interactive Canvas', color: '#10b981' },
-            { text: 'Automated Tests', color: '#10b981' },
-          ],
-        },
-        {
-          text: 'Release',
-          color: '#f59e0b',
-          children: [
-            { text: 'Documentation', color: '#f59e0b' },
-            { text: 'Demo Walkthrough', color: '#f59e0b' },
           ],
         },
       ],

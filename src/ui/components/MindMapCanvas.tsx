@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NodeId } from '../../domain/types';
+import type { LiveDragOffset } from '../../patterns/bridge/LayoutEngine';
 import type { PositionedNode, SceneGraph } from '../../patterns/bridge/SceneGraph';
 
 interface MindMapCanvasProps {
@@ -7,21 +8,28 @@ interface MindMapCanvasProps {
   selectedId: NodeId | null;
   editingId: NodeId | null;
   fitSignal: number;
+  hasCustomPositions: boolean;
+  isDescendant: (ancestorId: NodeId, candidateId: NodeId) => boolean;
   onSelect: (nodeId: NodeId | null) => void;
   onStartEdit: (nodeId: NodeId) => void;
   onCommitEdit: (nodeId: NodeId, text: string) => void;
   onCancelEdit: () => void;
+  onDragPreview: (offset: LiveDragOffset | null) => void;
+  onRepositionNode: (nodeId: NodeId, dx: number, dy: number) => void;
+  onResetPositions: () => void;
   onMoveNode: (nodeId: NodeId, newParentId: NodeId) => void;
   onToggleCollapse: (nodeId: NodeId) => void;
 }
 
 interface DragState {
   nodeId: NodeId;
-  label: string;
+  parentId: NodeId | null;
+  isRoot: boolean;
+  pointerId: number;
   startClientX: number;
   startClientY: number;
-  worldX: number;
-  worldY: number;
+  dx: number;
+  dy: number;
   active: boolean;
 }
 
@@ -30,14 +38,20 @@ export function MindMapCanvas({
   selectedId,
   editingId,
   fitSignal,
+  hasCustomPositions,
+  isDescendant,
   onSelect,
   onStartEdit,
   onCommitEdit,
   onCancelEdit,
+  onDragPreview,
+  onRepositionNode,
+  onResetPositions,
   onMoveNode,
   onToggleCollapse,
 }: MindMapCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const [pan, setPan] = useState({ x: 180, y: 320 });
   const [zoom, setZoom] = useState(1);
   const [isPanning, setIsPanning] = useState(false);
@@ -99,22 +113,26 @@ export function MindMapCanvas({
     [pan.x, pan.y, zoom],
   );
 
-  const findNodeAtWorldPoint = useCallback(
-    (wx: number, wy: number, excludeId: NodeId): PositionedNode | null => {
+  const findDropTarget = useCallback(
+    (wx: number, wy: number, draggedId: NodeId, currentParentId: NodeId | null): PositionedNode | null => {
       for (let i = scene.nodes.length - 1; i >= 0; i -= 1) {
         const node = scene.nodes[i];
-        if (node.id === excludeId) {
+        if (
+          node.id === draggedId ||
+          node.id === currentParentId ||
+          isDescendant(draggedId, node.id)
+        ) {
           continue;
         }
-        const halfW = node.width / 2 + 6;
-        const halfH = node.height / 2 + 6;
+        const halfW = node.width / 2 + 8;
+        const halfH = node.height / 2 + 8;
         if (wx >= node.x - halfW && wx <= node.x + halfW && wy >= node.y - halfH && wy <= node.y + halfH) {
           return node;
         }
       }
       return null;
     },
-    [scene.nodes],
+    [isDescendant, scene.nodes],
   );
 
   const handleBackgroundPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -139,17 +157,16 @@ export function MindMapCanvas({
     }
     e.stopPropagation();
     onSelect(node.id);
-    if (node.depth === 0) {
-      return;
-    }
-    const world = clientToWorld(e.clientX, e.clientY);
+    svgRef.current?.setPointerCapture(e.pointerId);
     setDrag({
       nodeId: node.id,
-      label: node.text,
+      parentId: node.parentId,
+      isRoot: node.depth === 0,
+      pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
-      worldX: world.x,
-      worldY: world.y,
+      dx: 0,
+      dy: 0,
       active: false,
     });
   };
@@ -164,23 +181,36 @@ export function MindMapCanvas({
 
     if (drag) {
       const dist = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
-      const active = drag.active || dist > 6;
-      const world = clientToWorld(e.clientX, e.clientY);
-      setDrag((prev) => (prev ? { ...prev, worldX: world.x, worldY: world.y, active } : null));
+      const active = drag.active || dist > 5;
+      const dx = (e.clientX - drag.startClientX) / zoom;
+      const dy = (e.clientY - drag.startClientY) / zoom;
+      setDrag((prev) => (prev ? { ...prev, dx, dy, active } : null));
       if (active) {
-        const hit = findNodeAtWorldPoint(world.x, world.y, drag.nodeId);
-        setHoverTargetId(hit?.id ?? null);
+        onDragPreview({ nodeId: drag.nodeId, dx, dy });
+        if (!drag.isRoot) {
+          const world = clientToWorld(e.clientX, e.clientY);
+          const hit = findDropTarget(world.x, world.y, drag.nodeId, drag.parentId);
+          setHoverTargetId(hit?.id ?? null);
+        }
       }
     }
   };
 
-  const handlePointerUp = () => {
+  const finishInteraction = (e?: React.PointerEvent<SVGSVGElement>) => {
+    if (e && svgRef.current?.hasPointerCapture(e.pointerId)) {
+      svgRef.current.releasePointerCapture(e.pointerId);
+    }
     if (isPanning) {
       setIsPanning(false);
     }
     if (drag) {
-      if (drag.active && hoverTargetId && hoverTargetId !== drag.nodeId) {
-        onMoveNode(drag.nodeId, hoverTargetId);
+      onDragPreview(null);
+      if (drag.active) {
+        if (hoverTargetId && hoverTargetId !== drag.nodeId) {
+          onMoveNode(drag.nodeId, hoverTargetId);
+        } else {
+          onRepositionNode(drag.nodeId, drag.dx, drag.dy);
+        }
       }
       setDrag(null);
       setHoverTargetId(null);
@@ -223,7 +253,9 @@ export function MindMapCanvas({
   };
 
   const { theme } = scene;
-  const draggedSource = drag?.active ? scene.nodes.find((n) => n.id === drag.nodeId) ?? null : null;
+  const hoverTarget = drag?.active && hoverTargetId
+    ? scene.nodes.find((n) => n.id === hoverTargetId) ?? null
+    : null;
 
   return (
     <div
@@ -232,11 +264,12 @@ export function MindMapCanvas({
       style={{ backgroundColor: theme.canvasBg }}
     >
       <svg
-        className={`canvas-svg ${isPanning ? 'panning' : ''}`}
+        ref={svgRef}
+        className={`canvas-svg ${isPanning || drag?.active ? 'panning' : ''}`}
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerUp={finishInteraction}
+        onPointerCancel={finishInteraction}
         onWheel={handleWheel}
       >
         <defs>
@@ -298,8 +331,8 @@ export function MindMapCanvas({
                 key={node.id}
                 data-node-id={node.id}
                 style={{
-                  cursor: isRoot ? 'pointer' : 'grab',
-                  opacity: isBeingDragged ? 0.45 : 1,
+                  cursor: isBeingDragged ? 'grabbing' : 'grab',
+                  opacity: isBeingDragged && hoverTarget ? 0.72 : 1,
                 }}
                 onPointerDown={(e) => handleNodePointerDown(e, node)}
                 onDoubleClick={(e) => {
@@ -407,36 +440,26 @@ export function MindMapCanvas({
             );
           })}
 
-          {/* Drag preview overlay */}
-          {drag?.active && draggedSource && (
+          {/* Drop target badge when dragging onto another node */}
+          {hoverTarget && (
             <g pointerEvents="none">
-              <line
-                x1={draggedSource.x}
-                y1={draggedSource.y}
-                x2={drag.worldX}
-                y2={drag.worldY}
-                stroke="#4f46e5"
-                strokeWidth={2}
-                strokeDasharray="6 4"
-              />
               <rect
-                x={drag.worldX - 75}
-                y={drag.worldY - 18}
-                width={150}
-                height={36}
-                rx={10}
-                fill="#4f46e5"
-                fillOpacity={0.92}
+                x={hoverTarget.x - 68}
+                y={hoverTarget.y - hoverTarget.height / 2 - 30}
+                width={136}
+                height={22}
+                rx={11}
+                fill={hoverTarget.isComposite ? '#10b981' : '#ef4444'}
               />
               <text
-                x={drag.worldX}
-                y={drag.worldY + 4}
+                x={hoverTarget.x}
+                y={hoverTarget.y - hoverTarget.height / 2 - 15}
                 textAnchor="middle"
                 fill="#ffffff"
-                fontSize={12.5}
+                fontSize={11}
                 fontWeight={600}
               >
-                {truncate(drag.label, 18)}
+                {hoverTarget.isComposite ? 'Drop to attach here' : 'Notes cannot have children'}
               </text>
             </g>
           )}
@@ -454,10 +477,19 @@ export function MindMapCanvas({
         <button className="btn" onClick={fitToView} title="Fit mind map to viewport">
           Fit
         </button>
+        {hasCustomPositions && (
+          <button
+            className="btn"
+            onClick={onResetPositions}
+            title="Reset manually dragged node positions back to automatic layout"
+          >
+            Auto-Align
+          </button>
+        )}
       </div>
 
       <div className="canvas-hint">
-        Double-click to edit · Drag node onto another to move · Tab: child · Enter: sibling · ⌘/Ctrl+Z: undo
+        Drag any node to move · Drop onto another idea to attach · Double-click to edit · Tab: child · ⌘/Ctrl+Z: undo
       </div>
     </div>
   );

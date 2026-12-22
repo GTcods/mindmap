@@ -1,9 +1,15 @@
-import type { LayoutKind, StyleKind } from '../../domain/types';
+import type { LayoutKind, NodeId, StyleKind } from '../../domain/types';
 import type { MindMapComponent } from '../composite/MindMapComponent';
 import { createRenderStyle, type EdgeOrientation, type RenderStyle } from './RenderStyle';
 import type { Bounds, Point, PositionedNode, RenderedEdge, SceneGraph } from './SceneGraph';
 
 const DEFAULT_FALLBACK_COLOR = '#4f46e5';
+
+export interface LiveDragOffset {
+  nodeId: NodeId;
+  dx: number;
+  dy: number;
+}
 
 /**
  * BRIDGE PATTERN (Abstraction)
@@ -25,8 +31,9 @@ export abstract class MindMapLayout {
     this.style = style;
   }
 
-  render(root: MindMapComponent): SceneGraph {
+  render(root: MindMapComponent, liveDrag?: LiveDragOffset | null): SceneGraph {
     const nodes = this.computePositions(root);
+    this.applySubtreeOffsets(root, nodes, liveDrag ?? null);
     const byId = new Map<string, PositionedNode>(nodes.map((n) => [n.id, n]));
     const orientation = this.getOrientation();
 
@@ -57,6 +64,38 @@ export abstract class MindMapLayout {
       bounds: this.computeBounds(nodes),
       theme: this.style.getTheme(),
     };
+  }
+
+  private applySubtreeOffsets(
+    root: MindMapComponent,
+    nodes: PositionedNode[],
+    liveDrag: LiveDragOffset | null,
+  ): void {
+    const cumulative = new Map<NodeId, Point>();
+
+    const walk = (node: MindMapComponent, parentDx: number, parentDy: number): void => {
+      const ownDx = node.metadata.offsetX ?? 0;
+      const ownDy = node.metadata.offsetY ?? 0;
+      const dragDx = liveDrag && liveDrag.nodeId === node.id ? liveDrag.dx : 0;
+      const dragDy = liveDrag && liveDrag.nodeId === node.id ? liveDrag.dy : 0;
+      const totalDx = parentDx + ownDx + dragDx;
+      const totalDy = parentDy + ownDy + dragDy;
+      cumulative.set(node.id, { x: totalDx, y: totalDy });
+
+      for (const child of this.getVisibleChildren(node)) {
+        walk(child, totalDx, totalDy);
+      }
+    };
+
+    walk(root, 0, 0);
+
+    for (const positioned of nodes) {
+      const delta = cumulative.get(positioned.id);
+      if (delta && (delta.x !== 0 || delta.y !== 0)) {
+        positioned.x = Math.round(positioned.x + delta.x);
+        positioned.y = Math.round(positioned.y + delta.y);
+      }
+    }
   }
 
   protected abstract getOrientation(): EdgeOrientation;
@@ -152,9 +191,15 @@ export class HorizontalTreeLayout extends MindMapLayout {
     parent: PositionedNode,
     child: PositionedNode,
   ): { from: Point; to: Point } {
+    if (child.x >= parent.x) {
+      return {
+        from: { x: parent.x + parent.width / 2, y: parent.y },
+        to: { x: child.x - child.width / 2, y: child.y },
+      };
+    }
     return {
-      from: { x: parent.x + parent.width / 2, y: parent.y },
-      to: { x: child.x - child.width / 2, y: child.y },
+      from: { x: parent.x - parent.width / 2, y: parent.y },
+      to: { x: child.x + child.width / 2, y: child.y },
     };
   }
 
@@ -237,9 +282,15 @@ export class VerticalTreeLayout extends MindMapLayout {
     parent: PositionedNode,
     child: PositionedNode,
   ): { from: Point; to: Point } {
+    if (child.y >= parent.y) {
+      return {
+        from: { x: parent.x, y: parent.y + parent.height / 2 },
+        to: { x: child.x, y: child.y - child.height / 2 },
+      };
+    }
     return {
-      from: { x: parent.x, y: parent.y + parent.height / 2 },
-      to: { x: child.x, y: child.y - child.height / 2 },
+      from: { x: parent.x, y: parent.y - parent.height / 2 },
+      to: { x: child.x, y: child.y + child.height / 2 },
     };
   }
 
